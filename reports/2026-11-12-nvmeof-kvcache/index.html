@@ -1,5 +1,11 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080d16"><meta name="description" content="NVMe-oF与LLM KV Cache的最新研究、机制证据、工程断点、创新假设和实验路线。"><title>NVMe-oF × KV Cache｜研究专题</title><link rel="stylesheet" href="report.css?v=2"><script src="reader.js?v=1" defer></script></head><body><div class="masthead"><a class="brand" href="../../index.html">RDMA <span>DAILY</span> / RESEARCH</a><a href="https://github.com/MingWangSong/rdma-daily">SOURCE ↗</a></div><header class="hero"><div class="eyebrow">SPECIAL REPORT / STORAGE × INFERENCE</div><h1>NVMe-oF × KV Cache<br>从共享容量池，到可预测的推理数据路径</h1><p>最新研究、系统边界、具体创新假设与可执行实验。重点不是把缓存接到远端SSD，而是让复用真正节省GPU时间，同时守住尾延迟和内容正确性。</p><div class="meta">研究截止 2026-11-12 UTC · 正式论文 / 录用预出版 / 前沿预印本 / 工程实现分级 · 性能未独立复现</div></header><div class="layout"><nav class="toc" aria-label="章节目录"><strong>CONTENTS / 目录</strong><ul><li><a href="#结论先行值得研究的是何时搬搬多少何时算可用">结论先行：值得研究的是“何时搬、搬多少、何时算可用”</a><ul></ul></li><li><a href="#先厘清边界四种远端缓存不是同一条路径">先厘清边界：四种“远端缓存”不是同一条路径</a><ul><li><a href="#一次前缀恢复的完整关键路径">一次前缀恢复的完整关键路径</a></li></ul></li><li><a href="#容量与恢复下界选题前先算清账">容量与恢复下界：选题前先算清账</a><ul></ul></li><li><a href="#nvme-of-最新研究进展">NVMe-oF 最新研究进展</a><ul><li><a href="#标准进展当前基线已经不是-nvme-of-1.1">标准进展：当前基线已经不是 NVMe-oF 1.1</a></li><li><a href="#zciotcp零拷贝的难点是收到的数据能否直接成为最终页面">zcIO：TCP零拷贝的难点是“收到的数据能否直接成为最终页面”</a></li><li><a href="#ntprof先定位是盘慢网络慢还是软件队列把请求排死了">ntprof：先定位是盘慢、网络慢，还是软件队列把请求排死了</a></li><li><a href="#跨层流控ssd服务额度必须参与网络调度">2026跨层流控：SSD服务额度必须参与网络调度</a></li><li><a href="#与已有文件系统研究的关系">与已有文件系统研究的关系</a></li><li><a href="#开源与硬件能力先做可解释的基线">开源与硬件能力：先做可解释的基线</a></li></ul></li><li><a href="#kv-cache-与远端存储已有成果及最新边界">KV Cache 与远端存储：已有成果及最新边界</a><ul><li><a href="#先分清三种完全不同的使用场景">先分清三种完全不同的使用场景</a></li><li><a href="#已正式发表的基础与最新论文">已正式发表的基础与最新论文</a></li><li><a href="#年前沿预印本应纳入创新对照不能称为顶会已录用">2026年前沿预印本：应纳入创新对照，不能称为顶会已录用</a></li><li><a href="#开源落地mooncake已经提供nof池但配置不等于链路真的生效">开源落地：Mooncake已经提供NoF池，但配置不等于链路真的生效</a></li><li><a href="#阅读范围与未完成验证">阅读范围与未完成验证</a></li></ul></li><li><a href="#创新候选明确先行工作再提出可证伪假设">创新候选：明确先行工作，再提出可证伪假设</a><ul><li><a href="#先划清哪些已经有人做过">先划清：哪些已经有人做过</a></li><li><a href="#优先方向一把推理slo变成共享nvme-of池的联合准入与信用控制">优先方向一：把推理SLO变成共享NVMe-oF池的联合准入与信用控制</a></li><li><a href="#优先方向二跨介质的kv可用性契约把缓存命中变成可验证的完成状态">优先方向二：跨介质的KV“可用性契约”，把缓存命中变成可验证的完成状态</a></li><li><a href="#优先方向三面向前缀分叉的跨节点布局不只是把对象做大">优先方向三：面向前缀分叉的跨节点布局，不只是把对象做大</a></li><li><a href="#次优先方向价值感知的副本耐久度与擦除编码">次优先方向：价值感知的副本、耐久度与擦除编码</a></li><li><a href="#推荐的最小原型与停止条件">推荐的最小原型与停止条件</a></li></ul></li><li><a href="#可执行实验计划先证明路径真的经过远端-ssd">可执行实验计划：先证明路径真的经过远端 SSD</a><ul></ul></li><li><a href="#资料证据等级与阅读范围">资料、证据等级与阅读范围</a><ul><li><a href="#创新对照的补充来源">创新对照的补充来源</a></li></ul></li></ul></nav><main class="report"><div class="kpis"><div><b>先测真实路径</b>NoF配置不等于KV已落SSD，先看replica与设备I/O。</div><div><b>优化SLO-goodput</b>命中率和GB/s都不是最终收益。</div><div><b>验证新意与边界</b>以先行工作为基线，提出可证伪的跨层假设。</div></div><section id="结论先行值得研究的是何时搬搬多少何时算可用" class="level2">
-<h2>结论先行：值得研究的是“何时搬、搬多少、何时算可用”</h2>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080d16"><meta name="description" content="NVMe-oF与LLM KV Cache的最新研究、机制证据、工程断点、创新假设和实验路线。"><title>NVMe-oF × KV Cache｜研究专题</title><link rel="stylesheet" href="report.css?v=2"><script src="reader.js?v=1" defer></script><!-- rdma-nav:v1 --><link rel="stylesheet" href="../../assets/archive-nav.css?v=1"><script src="../../assets/archive-catalog.js" defer></script><script src="../../assets/archive-nav.js?v=1" defer></script></head><body><a class="rdma-skip" href="#rdma-main">跳到正文</a><div class="rdma-shell"><aside class="rdma-rail" data-root="../../" data-current="reports/2026-11-12-nvmeof-kvcache/">
+<details class="rdma-nav-menu" open><summary class="rdma-nav-toggle">目录与往期</summary><div class="rdma-nav-wrap">
+<a class="rdma-home" href="../../index.html">RDMA DAILY / 归档</a>
+<nav class="rdma-local" aria-label="本篇目录"><p class="rdma-nav-title">本篇目录</p><ul><li><a href="#rdma-section-1">结论先行：值得研究的是“何时搬、搬多少、何时算可用”</a></li><li><a href="#rdma-section-2">先厘清边界：四种“远端缓存”不是同一条路径</a></li><li><a href="#rdma-section-3">容量与恢复下界：选题前先算清账</a></li><li><a href="#rdma-section-4">NVMe-oF 最新研究进展</a></li><li><a href="#rdma-section-5">KV Cache 与远端存储：已有成果及最新边界</a></li><li><a href="#rdma-section-6">创新候选：明确先行工作，再提出可证伪假设</a></li><li><a href="#rdma-section-7">可执行实验计划：先证明路径真的经过远端 SSD</a></li><li><a href="#rdma-section-8">资料、证据等级与阅读范围</a></li></ul></nav>
+<nav aria-label="历期与研究专题"><p class="rdma-nav-title">跨期导航</p><div class="rdma-shelf"></div>
+<ul><li><a href="../../index.html#course">全部经典课 →</a></li><li><a href="../../index.html#daily">全部早期日报 →</a></li><li><a href="../../index.html#report">研究专题 →</a></li></ul></nav>
+</div></details></aside><div class="rdma-content"><div class="masthead"><a class="brand" href="../../index.html">RDMA <span>DAILY</span> / RESEARCH</a><a href="https://github.com/MingWangSong/rdma-daily">SOURCE ↗</a></div><header class="hero"><div class="eyebrow">SPECIAL REPORT / STORAGE × INFERENCE</div><h1>NVMe-oF × KV Cache<br>从共享容量池，到可预测的推理数据路径</h1><p>最新研究、系统边界、具体创新假设与可执行实验。重点不是把缓存接到远端SSD，而是让复用真正节省GPU时间，同时守住尾延迟和内容正确性。</p><div class="meta">研究截止 2026-11-12 UTC · 正式论文 / 录用预出版 / 前沿预印本 / 工程实现分级 · 性能未独立复现</div></header><div class="layout"><nav class="toc" aria-label="章节目录"><strong>CONTENTS / 目录</strong><ul><li><a href="#结论先行值得研究的是何时搬搬多少何时算可用">结论先行：值得研究的是“何时搬、搬多少、何时算可用”</a><ul></ul></li><li><a href="#先厘清边界四种远端缓存不是同一条路径">先厘清边界：四种“远端缓存”不是同一条路径</a><ul><li><a href="#一次前缀恢复的完整关键路径">一次前缀恢复的完整关键路径</a></li></ul></li><li><a href="#容量与恢复下界选题前先算清账">容量与恢复下界：选题前先算清账</a><ul></ul></li><li><a href="#nvme-of-最新研究进展">NVMe-oF 最新研究进展</a><ul><li><a href="#标准进展当前基线已经不是-nvme-of-1.1">标准进展：当前基线已经不是 NVMe-oF 1.1</a></li><li><a href="#zciotcp零拷贝的难点是收到的数据能否直接成为最终页面">zcIO：TCP零拷贝的难点是“收到的数据能否直接成为最终页面”</a></li><li><a href="#ntprof先定位是盘慢网络慢还是软件队列把请求排死了">ntprof：先定位是盘慢、网络慢，还是软件队列把请求排死了</a></li><li><a href="#跨层流控ssd服务额度必须参与网络调度">2026跨层流控：SSD服务额度必须参与网络调度</a></li><li><a href="#与已有文件系统研究的关系">与已有文件系统研究的关系</a></li><li><a href="#开源与硬件能力先做可解释的基线">开源与硬件能力：先做可解释的基线</a></li></ul></li><li><a href="#kv-cache-与远端存储已有成果及最新边界">KV Cache 与远端存储：已有成果及最新边界</a><ul><li><a href="#先分清三种完全不同的使用场景">先分清三种完全不同的使用场景</a></li><li><a href="#已正式发表的基础与最新论文">已正式发表的基础与最新论文</a></li><li><a href="#年前沿预印本应纳入创新对照不能称为顶会已录用">2026年前沿预印本：应纳入创新对照，不能称为顶会已录用</a></li><li><a href="#开源落地mooncake已经提供nof池但配置不等于链路真的生效">开源落地：Mooncake已经提供NoF池，但配置不等于链路真的生效</a></li><li><a href="#阅读范围与未完成验证">阅读范围与未完成验证</a></li></ul></li><li><a href="#创新候选明确先行工作再提出可证伪假设">创新候选：明确先行工作，再提出可证伪假设</a><ul><li><a href="#先划清哪些已经有人做过">先划清：哪些已经有人做过</a></li><li><a href="#优先方向一把推理slo变成共享nvme-of池的联合准入与信用控制">优先方向一：把推理SLO变成共享NVMe-oF池的联合准入与信用控制</a></li><li><a href="#优先方向二跨介质的kv可用性契约把缓存命中变成可验证的完成状态">优先方向二：跨介质的KV“可用性契约”，把缓存命中变成可验证的完成状态</a></li><li><a href="#优先方向三面向前缀分叉的跨节点布局不只是把对象做大">优先方向三：面向前缀分叉的跨节点布局，不只是把对象做大</a></li><li><a href="#次优先方向价值感知的副本耐久度与擦除编码">次优先方向：价值感知的副本、耐久度与擦除编码</a></li><li><a href="#推荐的最小原型与停止条件">推荐的最小原型与停止条件</a></li></ul></li><li><a href="#可执行实验计划先证明路径真的经过远端-ssd">可执行实验计划：先证明路径真的经过远端 SSD</a><ul></ul></li><li><a href="#资料证据等级与阅读范围">资料、证据等级与阅读范围</a><ul><li><a href="#创新对照的补充来源">创新对照的补充来源</a></li></ul></li></ul></nav><main class="report" id="rdma-main"><div class="kpis"><div><b>先测真实路径</b>NoF配置不等于KV已落SSD，先看replica与设备I/O。</div><div><b>优化SLO-goodput</b>命中率和GB/s都不是最终收益。</div><div><b>验证新意与边界</b>以先行工作为基线，提出可证伪的跨层假设。</div></div><section id="结论先行值得研究的是何时搬搬多少何时算可用" class="level2">
+<h2 id="rdma-section-1">结论先行：值得研究的是“何时搬、搬多少、何时算可用”</h2>
 <p><strong>判断：NVMe-oF 已经可以作为共享 KV Cache 容量层，但把远端 SSD
 接上推理框架本身已不足以构成新研究。</strong>
 更有价值的空间位于推理调度、共享存储队列与缓存正确性之间：让一次缓存命中真正转化为更好的
@@ -48,7 +54,7 @@ TTFT/TPOT，而不是只提高命中率或总带宽。</p>
 命令或重写整个存储系统。正式研究、预印本、工程文档在下文分别标明；创新部分是待验证假设，不是已证明的新颖性或性能承诺。</p>
 </section>
 <section id="先厘清边界四种远端缓存不是同一条路径" class="level2">
-<h2>先厘清边界：四种“远端缓存”不是同一条路径</h2>
+<h2 id="rdma-section-2">先厘清边界：四种“远端缓存”不是同一条路径</h2>
 <div class="table-wrap"><table>
 <colgroup>
 <col style="width: 25%" />
@@ -125,7 +131,7 @@ miss/重算应可控，避免大量目标失败让 GPU 集群同时陷入重算�
 </section>
 </section>
 <section id="容量与恢复下界选题前先算清账" class="level2">
-<h2>容量与恢复下界：选题前先算清账</h2>
+<h2 id="rdma-section-3">容量与恢复下界：选题前先算清账</h2>
 <p>对标准MHA/GQA、未压缩且保留全部历史的KV，逻辑字节/token为 s = 2 × L ×
 H_kv × d_head ×
 b，其中2表示K与V，L为层数，H_kv为KV头数而非query头数，b为每元素字节。单请求N个tokens需D=N×s；该式不含对齐、元数据、allocator碎片、复制、暂存窗口和量化scale。MLA、滑动窗口、稀疏缓存须按实际实现重算，不能套同一公式。</p>
@@ -148,7 +154,7 @@ href="https://huggingface.co/nvidia/Llama-3.1-Nemotron-70B-Instruct-HF/blob/main
 class="uri">https://huggingface.co/nvidia/Llama-3.1-Nemotron-70B-Instruct-HF/blob/main/config.json</a></p>
 </section>
 <section id="nvme-of-最新研究进展" class="level2">
-<h2>NVMe-oF 最新研究进展</h2>
+<h2 id="rdma-section-4">NVMe-oF 最新研究进展</h2>
 <section id="标准进展当前基线已经不是-nvme-of-1.1" class="level3">
 <h3>标准进展：当前基线已经不是 NVMe-oF 1.1</h3>
 <p>NVM Express 官方页面核实：2026-08-04 发布 NVMe 2.4
@@ -325,7 +331,7 @@ class="uri">https://docs.nvidia.com/gpudirect-storage/design-guide/index.html</a
 </section>
 </section>
 <section id="kv-cache-与远端存储已有成果及最新边界" class="level2">
-<h2>KV Cache 与远端存储：已有成果及最新边界</h2>
+<h2 id="rdma-section-5">KV Cache 与远端存储：已有成果及最新边界</h2>
 <p>调研截止：2026-11-12。这里将正式顶会论文、未确认正式录用的预印本、开源实现和厂商材料分开。不能把“使用RDMA传输内存”“使用本地NVMe”“GPU直接存储”统称为NVMe-oF。以下实验数值均为作者报告，未独立复现。</p>
 <section id="先分清三种完全不同的使用场景" class="level3">
 <h3>先分清三种完全不同的使用场景</h3>
@@ -494,7 +500,7 @@ href="code/mooncake/README.md">固定版本源码阅读子集</a>与Apache-2.0�
 </section>
 </section>
 <section id="创新候选明确先行工作再提出可证伪假设" class="level2">
-<h2>创新候选：明确先行工作，再提出可证伪假设</h2>
+<h2 id="rdma-section-6">创新候选：明确先行工作，再提出可证伪假设</h2>
 <p>以下是本报告的分析建议，不是论文作者结论或经过完整新颖性检索的原创性声明。</p>
 <section id="先划清哪些已经有人做过" class="level3">
 <h3>先划清：哪些已经有人做过</h3>
@@ -596,7 +602,7 @@ NoF，核实缓存写成功率、命中后实际搬运字节与GPU等待；RDMA�
 </section>
 </section>
 <section id="可执行实验计划先证明路径真的经过远端-ssd" class="level2">
-<h2>可执行实验计划：先证明路径真的经过远端 SSD</h2>
+<h2 id="rdma-section-7">可执行实验计划：先证明路径真的经过远端 SSD</h2>
 <div class="table-wrap"><table>
 <colgroup>
 <col style="width: 33%" />
@@ -655,7 +661,7 @@ H2D/GDS/格式转换完成 → 各rank/layer就绪 →
 如果当前版本不能证明KV真正保存到NoF并正确读回，先修连接器与可观测性，不继续比较“NVMe-oF推理收益”。第二条是内容身份/取消/失败fallback不正确，先修语义，再谈性能。</p>
 </section>
 <section id="资料证据等级与阅读范围" class="level2">
-<h2>资料、证据等级与阅读范围</h2>
+<h2 id="rdma-section-8">资料、证据等级与阅读范围</h2>
 <p>检索截止
 <strong>2026-11-12（UTC）</strong>。最新规范只核实版本与发布日期，未逐项证明部署栈支持；zcIO为FAST
 2027正式录用预出版而非已举行会议的正式发表；Tutti、Range、FlatCake、Remote-KV、py-kvcache未核实顶会录用，均作为前沿预印本与先行工作对照。不能按它们的最大倍数横向排名。</p>
@@ -715,4 +721,4 @@ href="https://github.com/LMCache/LMCache/issues/4951"
 class="uri">https://github.com/LMCache/LMCache/issues/4951</a></p>
 </section>
 </section>
-</main></div><footer class="footer"><a href="../../index.html">← 研究归档</a> · <a href="README.md">Markdown全文</a> · <a href="sources.json">资料与图表索引</a> · <a href="VALIDATION.md">验收范围</a></footer><dialog class="image-dialog" aria-label="论文图表放大"><div class="dialog-toolbar"><p class="dialog-title"></p><button class="dialog-close" type="button">关闭 ×</button></div><div class="dialog-image-wrap"><img alt=""></div><div class="dialog-caption"></div></dialog></body></html>
+<nav class="rdma-pager" aria-label="跨期阅读"><a href="../../index.html"><small>全部内容</small>返回归档</a></nav></main></div><footer class="footer"><a href="../../index.html">← 研究归档</a> · <a href="README.md">Markdown全文</a> · <a href="sources.json">资料与图表索引</a> · <a href="VALIDATION.md">验收范围</a></footer><dialog class="image-dialog" aria-label="论文图表放大"><div class="dialog-toolbar"><p class="dialog-title"></p><button class="dialog-close" type="button">关闭 ×</button></div><div class="dialog-image-wrap"><img alt=""></div><div class="dialog-caption"></div></dialog></div></div></body></html>

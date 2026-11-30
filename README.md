@@ -2,6 +2,8 @@
 
 面向 RDMA、远端内存与分布式存储研发的中文技术研读。
 
+**[打开完整归档：经典导读、每日早报和专题](https://mingwangsong.github.io/rdma-daily/)**
+
 - [11月14日：RDMA 的传输边界：可靠性、迁移与流量控制](https://mingwangsong.github.io/rdma-daily/2026-11-14/)
 - [11月15日：远端同步、事务与传输控制：从语义到瓶颈](https://mingwangsong.github.io/rdma-daily/2026-11-15/)
 - [11月16日：从纠删码到网络状态：RDMA 存储的系统取舍](https://mingwangsong.github.io/rdma-daily/2026-11-16/)
@@ -37,3 +39,7 @@ GitHub文件页显示源码。下载仓库后在浏览器打开根目录 index.h
 - [文件清单](manifest.json)与[SHA-256校验](SHA256SUMS.txt)
 
 FARLock（GPL-3.0-or-later）与FineMem（BSD-3-Clause）保留已核验源码子集和原许可证，不是完整可构建仓库。LCMP 全文已按 CC BY 4.0 备份；其余未核实整篇再分发许可的原论文和报告仅保留链接；原图版权归各自作者，不因被引用而成为开放许可素材。性能数字为作者报告结果，未独立复现。
+
+## 发布新一期
+
+添加日期目录的 HTML 后运行 `python3 tools/build_archive_navigation.py --page YYYY-MM-DD`，在同一提交中发布该页、`index.html` 和 `assets/archive-catalog.js`。旧页面会自动从共享目录读取新一期，无需逐个重写。

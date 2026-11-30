@@ -1,0 +1,40 @@
+/* Shared project navigation. Article styles remain local to each issue. */
+.rdma-shell{--rn-bg:#0b121c;--rn-panel:#101b28;--rn-line:#2b3d50;--rn-text:#e4edf7;--rn-muted:#aebed0;--rn-accent:#7ce2d1;display:grid;grid-template-columns:minmax(228px,254px) minmax(0,1fr);min-height:100vh}
+.rdma-content{min-width:0}
+.rdma-rail{position:sticky;top:0;align-self:start;max-height:100vh;max-height:100dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#405770 transparent;background:var(--rn-bg);border-inline-end:1px solid var(--rn-line);padding:15px 13px 22px;color:var(--rn-text);font:14px/1.45 system-ui,"PingFang SC",sans-serif;z-index:10}
+.rdma-rail *,.rdma-pager *{box-sizing:border-box}
+.rdma-rail a,.rdma-pager a{color:var(--rn-accent);text-decoration:none}
+.rdma-rail a:focus-visible,.rdma-rail summary:focus-visible,.rdma-pager a:focus-visible,.rdma-skip:focus-visible{outline:2px solid #7ce2d1;outline-offset:2px}
+.rdma-rail .rdma-home{display:block;padding:4px 7px 6px;font-weight:750;letter-spacing:.09em}
+.rdma-rail p{margin:0}
+.rdma-rail .rdma-nav-title{color:var(--rn-muted);font-size:12px;font-weight:700;letter-spacing:.08em;margin:13px 7px 4px}
+.rdma-rail ul,.rdma-rail ol{padding:0;margin:0;list-style:none}
+.rdma-rail li{margin:0}
+.rdma-rail li a{display:block;padding:5px 7px;overflow-wrap:anywhere;border-radius:5px;color:var(--rn-text)}
+.rdma-rail li a:hover,.rdma-rail a[aria-current]{background:#1c3143;color:var(--rn-accent)}
+.rdma-rail .rdma-nav-target{color:var(--rn-muted);font-variant-numeric:tabular-nums;font-size:11px;display:block}
+.rdma-rail .rdma-group{border-block-start:1px solid var(--rn-line);margin-top:6px;padding:6px 0 0}
+.rdma-rail .rdma-group summary{cursor:pointer;padding:4px 7px;color:var(--rn-text);font-size:13px;font-weight:650}
+.rdma-rail .rdma-nav-toggle{display:none}
+.rdma-rail .rdma-nav-menu{margin:0;padding:0;border:0;background:transparent}
+.rdma-pager{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin:22px 0 12px;padding-block-start:12px;border-block-start:1px solid #395066;font:14px/1.45 system-ui,"PingFang SC",sans-serif}
+.rdma-pager a{display:block;flex:1 1 155px;padding:9px 11px;border:1px solid #395066;border-radius:6px;overflow-wrap:anywhere}
+.rdma-pager a:hover{background:#162636}
+.rdma-pager small{display:block;color:#aebed0;font-size:12px;margin-bottom:2px}
+.rdma-skip{position:absolute;inset:6px auto auto 8px;z-index:1000;padding:6px 10px;background:#121d2b;color:#c7fff2;transform:translateY(-160%)}
+.rdma-skip:focus{transform:none}
+.rdma-content .sticky-nav{position:static}
+@media(max-width:890px){
+ .rdma-shell{display:block}
+ .rdma-rail{position:sticky;top:0;max-height:none;padding:0;border-inline-end:0;border-block-end:1px solid var(--rn-line);overflow:visible}
+ .rdma-rail .rdma-nav-toggle{display:list-item;cursor:pointer;padding:10px 16px;font-size:14px;font-weight:700;color:var(--rn-accent)}
+ .rdma-rail .rdma-nav-wrap{max-height:65vh;max-height:65dvh;overflow:auto;overscroll-behavior:contain;padding:4px 10px 12px}
+ .rdma-content h2[id],.rdma-content section[id],.rdma-content article[id]{scroll-margin-top:50px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}}
+.rdma-rail{margin:0;border-block-start:0}
+.rdma-rail .rdma-group{margin-inline:0;background:transparent}
+.rdma-content h2[id^="rdma-section-"]{scroll-margin-top:16px}
+@media (max-width:1120px){.rdma-content .deep-body{columns:1}.rdma-content .toc{position:static}}
+@media (max-width:890px){.rdma-content h2[id^="rdma-section-"]{scroll-margin-top:52px}}
+@media print{.rdma-rail,.rdma-skip,.rdma-pager{display:none!important}.rdma-shell{display:block}}

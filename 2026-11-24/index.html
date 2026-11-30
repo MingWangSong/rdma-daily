@@ -7,8 +7,14 @@
 <style>
 :root{color-scheme:dark;--bg:#0b121b;--panel:#111c29;--ink:#e4edf7;--muted:#aebfd2;--line:#33465a;--accent:#73e4de;--warm:#ffc68b}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,"Noto Sans CJK SC","PingFang SC",sans-serif}main{max-width:57rem;margin:auto;padding:25px clamp(15px,4vw,34px) 36px}header{padding-bottom:13px;border-bottom:1px solid var(--line)}.eyebrow,.meta,figcaption,footer{color:var(--muted);font-size:.91rem}.eyebrow{color:var(--accent);letter-spacing:.07em;font-weight:700}h1,h2,h3{line-height:1.3;margin:0}h1{font-size:clamp(1.55rem,5vw,2.3rem);margin:5px 0 6px}h2{font-size:1.2rem;margin:0 0 8px}h3{font-size:1rem;margin:0 0 3px}.lede{margin:.35rem 0}.meta{margin:3px 0}a{color:var(--accent);text-underline-offset:3px;overflow-wrap:anywhere}a:focus-visible,summary:focus-visible{outline:2px solid var(--warm);outline-offset:3px}nav{display:flex;flex-wrap:wrap;gap:4px 16px;padding:10px 0 0;font-size:.9rem}section{padding:16px 0 12px;border-bottom:1px solid var(--line)}p{margin:6px 0 9px}ul,ol{margin:4px 0 8px;padding-inline-start:1.45em}li+li{margin-top:4px}.note{background:var(--panel);border-inline-start:3px solid var(--accent);padding:6px 10px;margin:8px 0}.split{display:grid;grid-template-columns:1fr 1fr;gap:12px}.split>div{min-width:0;background:var(--panel);padding:10px 12px}.split p:last-child{margin-bottom:0}figure{margin:8px 0}figure img{display:block;max-width:100%;height:auto;background:white;border-radius:3px}figcaption{margin-top:4px}.tag{color:var(--warm);font-weight:700}details{padding:6px 10px;background:var(--panel);margin:8px 0}summary{cursor:pointer;color:var(--accent);font-weight:700}.metrics{width:100%;border-collapse:collapse;margin:7px 0 9px;font-size:.91rem}.metrics th,.metrics td{border-bottom:1px solid var(--line);text-align:left;padding:5px 7px;vertical-align:top}.metrics th{color:var(--muted);font-weight:650}footer{padding:10px 0 0}code{font-size:.92em;overflow-wrap:anywhere}strong{font-weight:700} @media(max-width:570px){main{padding-top:15px}.split{grid-template-columns:1fr;gap:6px}.metrics th,.metrics td{padding:4px}.metrics{font-size:.85rem}}
 </style>
-</head>
-<body><main>
+<!-- rdma-nav:v1 --><link rel="stylesheet" href="../assets/archive-nav.css?v=1"><script src="../assets/archive-catalog.js" defer></script><script src="../assets/archive-nav.js?v=1" defer></script></head>
+<body><a class="rdma-skip" href="#rdma-main">跳到正文</a><div class="rdma-shell"><aside class="rdma-rail" data-root="../" data-current="2026-11-24/">
+<details class="rdma-nav-menu" open><summary class="rdma-nav-toggle">目录与往期</summary><div class="rdma-nav-wrap">
+<a class="rdma-home" href="../index.html">RDMA DAILY / 归档</a>
+<nav class="rdma-local" aria-label="本篇目录"><p class="rdma-nav-title">本篇目录</p><ul><li><a href="#rdma-section-1">01 / 把一个存储响应变成网卡作业（5 分钟）</a></li><li><a href="#rdma-section-2">02 / 图 4：数的是本机 PCIe 箭头，不是网络包（7 分钟）</a></li><li><a href="#rdma-section-3">03 / 图 9：单核快 83%，为什么整机只快 35%？（7 分钟）</a></li><li><a href="#rdma-section-4">04 / 带回存储研发：先批哪条路径？（5 分钟）</a></li></ul></nav>
+<nav aria-label="历期与研究专题"><p class="rdma-nav-title">跨期导航</p><div class="rdma-shelf"></div>
+<ul><li><a href="../index.html#course">全部经典课 →</a></li><li><a href="../index.html#daily">全部早期日报 →</a></li><li><a href="../index.html#report">研究专题 →</a></li></ul></nav>
+</div></details></aside><div class="rdma-content"><main id="rdma-main">
 <header>
 <div class="eyebrow">RDMA 经典论文导读 · 第 02 讲 · 约 24 分钟</div>
 <h1>敲一次门铃，发两个响应</h1>
@@ -19,7 +25,7 @@
 </header>
 
 <section id="setup">
-<h2>01 / 把一个存储响应变成网卡作业（5 分钟）</h2>
+<h2 id="rdma-section-1">01 / 把一个存储响应变成网卡作业（5 分钟）</h2>
 <p>上一讲读的是一个 4 KiB 文件缓存块。今天把视角缩小到<strong>存储节点返回多个小响应</strong>，例如从内存缓存读出两条 32 字节的对象元数据。设客户端已准备接收缓冲区，服务端 CPU 已经查到两条结果。</p>
 <ol>
 <li><strong>准备作业：</strong>服务端软件提交发送请求，用户态驱动构造 <strong>WQE（Work Queue Element，工作队列条目）</strong>。它像给设备的作业单，写着操作和数据位置；小数据在硬件支持时也可直接附在单里（inline，内联）。<strong>QP（Queue Pair，队列对）</strong>含发送与接收工作队列；这两条 SEND 都进入同一个 QP 的发送队列。</li>
@@ -30,7 +36,7 @@
 </section>
 
 <section id="figure4">
-<h2>02 / 图 4：数的是本机 PCIe 箭头，不是网络包（7 分钟）</h2>
+<h2 id="rdma-section-2">02 / 图 4：数的是本机 PCIe 箭头，不是网络包（7 分钟）</h2>
 <p><a href="https://www.cs.cmu.edu/~xia/resources/Documents/kalia-usenix2016.pdf#page=4">打开 §2.2.2 和图 4（PDF 第 4 页）</a>，再读<a href="https://www.cs.cmu.edu/~xia/resources/Documents/kalia-usenix2016.pdf#page=5"> §3.1（第 4–5 页）</a>。看图 4 里标着 0、64、128、192、256 的字节刻度：两条作业单各占两个 64 B 缓存行（这里指硬件按块搬运和缓存数据的粒度）。先顺着细红箭头数 CPU 写，再看右侧粗蓝箭头取回哪些作业。</p>
 <table class="metrics"><thead><tr><th scope="col">图 4 的做法</th><th scope="col">CPU 写设备</th><th scope="col">网卡取作业单</th></tr></thead><tbody>
 <tr><td>(a) WQE-by-MMIO：CPU 推送作业单</td><td>4 次 64 B 写</td><td>不需要再 DMA 读取这两条 WQE</td></tr>
@@ -42,7 +48,7 @@
 </section>
 
 <section id="figure9">
-<h2>03 / 图 9：单核快 83%，为什么整机只快 35%？（7 分钟）</h2>
+<h2 id="rdma-section-3">03 / 图 9：单核快 83%，为什么整机只快 35%？（7 分钟）</h2>
 <p><strong>先看实际路径。</strong>HERD 是内存键值缓存。客户端先准备接收，再用 UC WRITE（不可靠连接上的远端写）把请求写到服务端的请求区。服务端线程轮询这个区域，从每个客户端至多取一条已到达的请求，自己查表完成 GET（取值）或 PUT（更新值）。然后把回复逐条发，或用门铃批量提交 UD SEND。<strong>请求写入远端内存，不等于服务器已经执行 GET/PUT。</strong></p>
 <p><a href="https://www.cs.cmu.edu/~xia/resources/Documents/kalia-usenix2016.pdf#page=8">打开图 9（PDF 第 8 页）</a>，对照<a href="https://www.cs.cmu.edu/~xia/resources/Documents/kalia-usenix2016.pdf#page=9"> §4.3.1（第 9 页）</a>。横轴是服务端 CPU 核数，纵轴是每秒完成的请求（Mrps，百万请求/秒）。先比两条 HERD 线最左端，再沿曲线找各自峰值。实验：1 台 Connect-IB 服务器（双 56 Gb/s InfiniBand 端口、PCIe 3.0 ×16、14 核 Xeon E5-2683 v3）；8 台客户端、128 个客户端线程。每个工作线程持有 800 万组 16 B 键与 32 B 值；均匀随机访问，95% GET、5% PUT。</p>
 <table class="metrics"><thead><tr><th scope="col">对照</th><th scope="col">逐条</th><th scope="col">批量</th><th scope="col">提升</th></tr></thead><tbody>
@@ -53,7 +59,7 @@
 </section>
 
 <section id="practice">
-<h2>04 / 带回存储研发：先批哪条路径？（5 分钟）</h2>
+<h2 id="rdma-section-4">04 / 带回存储研发：先批哪条路径？（5 分钟）</h2>
 <p><strong>工程推断：</strong>优先尝试给一个服务线程的<strong>小型元数据命中回复</strong>做机会式批量，不要一开始就在 4 KiB 数据或写入确认路径强制等批。验证时固定连接、工作线程和返回内容，只改提交策略；比较逐条、机会式批量上限 4 / 8，测低负载与高并发下的服务端 CPU 每请求开销、吞吐及 p99（99% 请求都不超过的延迟）。同时记实际批大小分布；如果多半是单条，或者吞吐没升而 p99 变差，就不要默认开启。批量只改变发送安排，不改变请求 ID、错误处理和确认条件。</p>
 <p><strong>纸上练习：</strong>同一 QP 已有两条待发响应，每条 WQE 占两个 64 B 缓存行。请写出图 4 两种方式的 CPU 写次数、SEND 数；再判断如果这两条来自不同 QP，或本轮只剩一条，该怎么做。最后：一次 UD SEND 有本地 CQE，能宣布远端副本已经落盘吗？</p>
 <details><summary>展开参考答案</summary><p>同 QP 时分别为 4 次 MMIO 和 1 次门铃 MMIO，都是 2 次 SEND；门铃方案还需要网卡取 WQE。不同 QP 不共用图中的这一次门铃，要按各自队列提交。本轮只有一条小响应时，论文实现走直接推送，不等待下一条。UD 的本地发送完成不证明接收，更不证明副本落盘；需要存储协议对该请求给出独立的持久化确认。</p></details>
@@ -64,4 +70,4 @@
 <p><strong>阅读范围与资料：</strong>复读论文 §2.2.1–2.2.2、§3.1–3.2、§4.1、§4.3.1，核对图 4、5、9 与表 2。<a href="https://www.usenix.org/conference/atc16/technical-sessions/presentation/kalia">USENIX 正式会议页（含报告、音频）</a> · <a href="https://www.cs.cmu.edu/~xia/resources/Documents/kalia-usenix2016.pdf">论文 PDF</a> · <a href="https://www.usenix.org/sites/default/files/conference/protected-files/atc16_slides_kalia.pdf">作者报告</a> · <a href="https://github.com/efficient/rdma_bench/blob/a038ec5e2b9f1ac9d4da2fc0044786c82c9ee575/herd/worker.c#L145-L237">HERD 响应代码</a>。</p>
 <p>报告对照第 12–13 页与第 21 页；代码查看了 <code>worker.c</code> 对已到请求的轮询、构造链表和提交，未运行。<a href="https://github.com/MingWangSong/rdma-daily/blob/main/2026-11-24/papers/kalia/source/ARCHIVE-NOTES.md">源码摘档（Apache-2.0）</a>为后续快照。图表和 PDF、报告使用原文定位链接。</p>
 </footer>
-</main></body></html>
+<nav class="rdma-pager" aria-label="跨期阅读"><a class="rdma-prev" href="../2026-11-23/index.html"><small>← 上一期 · 2026-11-23</small>读一个 4 KiB 缓存块，谁在搬数据？</a><a href="../index.html"><small>全部内容</small>返回归档</a><a class="rdma-next" href="../2026-11-25/index.html"><small>下一期 → · 2026-11-25</small>Pilaf：两次 READ 都成功，为什么还要重读？</a></nav></main></div></div></body></html>
