@@ -10,7 +10,8 @@ from urllib.parse import quote
 import argparse, html, json, re
 
 R = Path(__file__).resolve().parents[1]
-MARK = 'rdma-nav:v1'
+MARK = 'rdma-nav:v2'
+LEGACY = 'rdma-nav:v1'
 def esc(s): return html.escape(s,quote=True)
 def strip(s): return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]*>', ' ', s))).strip()
 def heading(s, level):
@@ -46,7 +47,7 @@ def rail(prefix,current,toc,home=False):
 </div></details></aside>'''
 
 def assets(prefix):
-    return f'<!-- {MARK} --><link rel="stylesheet" href="{prefix}assets/archive-nav.css?v=1"><script src="{prefix}assets/archive-catalog.js" defer></script><script src="{prefix}assets/archive-nav.js?v=1" defer></script>'
+    return f'<!-- {MARK} --><link rel="stylesheet" href="{prefix}assets/archive-nav.css?v=1"><script src="{prefix}assets/archive-nav.js?v=2" defer></script>'
 
 def pager(prefix,current,rows):
     stream=[x for x in rows if x['kind']!='report']
@@ -61,6 +62,18 @@ def patch(row,rows):
     path=row['path']; prefix='../'*path.count('/')
     p=R/path/'index.html'; s=p.read_text(encoding='utf-8')
     if MARK in s: return
+    if LEGACY in s:
+        s, n = re.subn(
+            r'<!-- rdma-nav:v1 --><link rel="stylesheet" href="[^"]+">'
+            r'<script src="[^"]+archive-catalog\.js" defer></script>'
+            r'<script src="[^"]+archive-nav\.js\?v=1" defer></script>',
+            lambda _: assets(prefix), s, count=1)
+        if not n: raise ValueError(f'Cannot migrate navigation assets: {path}')
+        s, n = re.subn(r'<nav class="rdma-pager"[^>]*>.*?</nav>',
+                       lambda _: pager(prefix,path,rows), s, count=1, flags=re.S)
+        if not n: raise ValueError(f'Cannot migrate pager: {path}')
+        save(p,s)
+        return
     ids=set(re.findall(r'\bid=["\']([^"\']+)["\']',s))
     h2=[]
     def id_for(m):
@@ -116,6 +129,6 @@ def main():
     if args.page and args.page.rstrip('/')+'/' not in {x['path'] for x in rows}: cli.error('issue directory not found')
     for row in rows:
         if not args.page or row['path']==args.page.rstrip('/')+'/': patch(row,rows)
-    save(R/'assets/archive-catalog.js','window.RDMA_ARCHIVE = '+json.dumps(rows,ensure_ascii=False,indent=2)+';\n')
+    save(R/'assets/archive-catalog.json',json.dumps(rows,ensure_ascii=False,indent=2)+'\n')
     home(rows)
 if __name__=='__main__': main()
