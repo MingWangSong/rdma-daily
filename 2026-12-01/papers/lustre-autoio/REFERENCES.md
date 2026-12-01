@@ -1,0 +1,5 @@
+# Lustre autoIO · 资料与版本
+
+- Qian 等，*Combining Buffered I/O and Direct I/O in Distributed File Systems*，[FAST ’24 正式论文](https://www.usenix.org/conference/fast24/presentation/qian)，2024-02-27 至 29，pp. 17–33。[PDF](https://www.usenix.org/system/files/fast24-qian.pdf) 和 [幻灯片](https://www.usenix.org/system/files/fast24_slides-qian.pdf) 保留链接；开放阅读并非完整文件再分发许可。报告录像见会议页。
+- 图 4（正式版 PDF 第 6 页，印刷页 21）：仅截取单一实验图，保留坐标、图例和单位，紧邻原创教学评论，用于辨读拐点与基线。无图集或全文替代；有限学术引用依据，不声称有单独再版许可。[原图](https://www.usenix.org/system/files/fast24-qian.pdf#page=6)。
+- Vef 与 Qian 的 [Zenodo v3](https://doi.org/10.5281/zenodo.10579925) / [GitHub v3.0](https://github.com/DDN-JGU-collab/AutoIO_FAST24_AD/tree/v3.0)，上游提交 e723a8dd76c88fa2f3ab3e8a22f95b9ced550dae；Zenodo 源 ZIP 的 MD5 为 cf08513b4b6a9004c903ff00cffb2cd3，与记录一致。按 Apache-2.0 原样保存与图 4 直接有关的 [阈值脚本](artifact-v3.0/02_motivation/autoIO_thresholds.sh)、[统计脚本](artifact-v3.0/02_motivation/autoiostats.sh)及 [许可证](artifact-v3.0/LICENSE)。这里只是复现资料子集，不是论文所用 Lustre 源码，也未运行或创建公开 fork。原脚本会清理测试目录和缓存，不要在生产环境直接运行。

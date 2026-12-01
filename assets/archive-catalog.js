@@ -1,5 +1,12 @@
 window.RDMA_ARCHIVE = [
   {
+    "path": "2026-12-01/",
+    "date": "2026-12-01",
+    "kind": "course",
+    "title": "Lustre autoIO：用了 RDMA，还要不要页缓存？",
+    "number": "09"
+  },
+  {
     "path": "2026-11-30/",
     "date": "2026-11-30",
     "kind": "course",
