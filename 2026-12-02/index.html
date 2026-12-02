@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#10161e"><title>10 · NVMe-oF：读远端 SSD，多出来的 11.7 µs 在哪里？</title>
+<style>
+:root{color-scheme:dark;--bg:#10161e;--fg:#e6edf5;--mut:#adbbca;--accent:#77e1cb;--line:#31404f;--panel:#18232e}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.62 system-ui,-apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif}main{max-width:890px;margin:auto;padding:19px 22px 26px}h1{font-size:clamp(26px,4.3vw,39px);line-height:1.2;margin:.2em 0 .38em}h2{font-size:1.26rem;margin:.16em 0 .35em}p,ol,ul{margin:.36em 0 .62em}ol,ul{padding-left:1.45em}li+li{margin:.17em 0}a{color:var(--accent);text-underline-offset:.17em}a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}section{margin-block:15px;padding-top:8px;border-top:1px solid var(--line)}.kicker,.muted,figcaption{color:var(--mut);font-size:.88rem}.kicker{letter-spacing:.07em;color:var(--accent)}.callout,details.answer{background:var(--panel);border-left:3px solid var(--accent);padding:7px 12px}details.answer summary{cursor:pointer;color:var(--accent)}figure{margin:8px 0}figcaption{margin-top:6px}.bar-chart{background:#14202b;padding:8px 12px;border-radius:5px}.bar-row{display:grid;grid-template-columns:minmax(6.2em,24%) minmax(0,1fr) 4.6em;gap:7px;align-items:center;margin:4px 0;font-size:.9rem}.bar-track{height:.65rem;background:#263544;border-radius:2px}.bar{height:100%;border-radius:2px;background:#91a8bf}.remote{background:#77e1cb}.extra{background:#f2b66c}.num{font-variant-numeric:tabular-nums;text-align:right}code{color:#b9eddf;overflow-wrap:anywhere}strong{color:#fff}@media(max-width:580px){main{padding:12px 13px 22px}body{font-size:15px}section{margin-block:13px}}
+</style><!-- rdma-nav:v2 --><link rel="stylesheet" href="../assets/archive-nav.css?v=1"><script src="../assets/archive-nav.js?v=2" defer></script></head><body><a class="rdma-skip" href="#rdma-main">跳到正文</a><div class="rdma-shell"><aside class="rdma-rail" data-root="../" data-current="2026-12-02/">
+<details class="rdma-nav-menu" open><summary class="rdma-nav-toggle">目录与往期</summary><div class="rdma-nav-wrap">
+<a class="rdma-home" href="../index.html">RDMA DAILY / 归档</a>
+<nav class="rdma-local" aria-label="本篇目录"><p class="rdma-nav-title">本篇目录</p><ul><li><a href="#route">01 / 阅读路线</a></li><li><a href="#path">02 / 一次 4 KiB 读，谁发命令、谁搬数据？</a></li><li><a href="#experiment">03 / 图 7：同一个实验里，先看低并发，再看分布</a></li><li><a href="#exercise">04 / 练习：从 95% 出发，而不是从 11.7 µs 出发</a></li><li><a href="#refs">资料与下一课</a></li></ul></nav>
+<nav aria-label="历期与研究专题"><p class="rdma-nav-title">跨期导航</p><div class="rdma-shelf"></div>
+<ul><li><a href="../index.html#course">全部经典课 →</a></li><li><a href="../index.html#daily">全部早期日报 →</a></li><li><a href="../index.html#report">研究专题 →</a></li></ul></nav>
+</div></details></aside><div class="rdma-content"><main id="rdma-main">
+<header><p class="kicker">RDMA 经典论文导读 · 第 10 课 · 2026-12-02 / 北京时间 · 25 分钟</p>
+<h1>10 · NVMe-oF：读远端 SSD，多出来的 11.7 µs 在哪里？</h1>
+<p>同一台计算节点上的数据库，要读磁盘里的 4 KiB。把 SSD 从计算节点搬到存储服务器后，应用仍发出块读，但完成信号要走一趟网络。今天追踪这次读，学会分开看<strong>几乎不排队时的额外开销</strong>和<strong>有负载时的尾延迟</strong>。</p>
+<p class="muted">经典回顾 · Guz、Li、Shayesteh、Balakrishnan · Samsung Semiconductor Inc.，Memory Solution Lab · ACM SYSTOR 2017，5 月 22–24 日，会期；非近期新发。</p></header>
+
+<section><h2 id="route">01 / 阅读路线</h2>
+<ol><li><strong>5 分钟：</strong>看原文 §2 图 1a/b，先找主机、目标机和两端队列；略过传输选型历史。</li>
+<li><strong>8 分钟：</strong>用下方四步跟一条读命令。读到「目标端写回」先停一下：应用明明在读块，怎么网络上是 WRITE？</li>
+<li><strong>8 分钟：</strong>读 §3 的实验配置和 §4.2 图 7(a–c)、图 8，先看低并发基线，再看同一负载的两套系统。§4.1 极限吞吐、§5 RocksDB 留到需要时。</li>
+<li><strong>4 分钟：</strong>做末尾的 p95 练习。</li></ol>
+<p><a href="https://doi.org/10.1145/3078468.3078483">会议论文</a> · <a href="https://www.systor.org/2017/slides/NVMe-over-Fabrics_Performance_Characterization.pdf#page=12">作者报告第 12 页：负载曲线</a></p></section>
+
+<section><h2 id="path">02 / 一次 4 KiB 读，谁发命令、谁搬数据？</h2>
+<p><strong>NVMe</strong> 是主机和控制器交换存储命令的接口；<strong>NVMe over Fabrics（NVMe-oF）</strong>把这套命令和队列模型延伸到网络。本论文测试的是 NVMe/RDMA（RoCEv2）；RDMA 是搬运内存字节的传输，不替 SSD 解释块地址。</p>
+<ol>
+<li><strong>主机发命令。</strong>发起端（initiator）驱动把逻辑块号、长度及目标缓冲区描述随 NVMe 读命令发走。提交队列（Submission Queue，SQ）交任务，完成队列（Completion Queue，CQ）交结果；这对 NVMe 队列和 RDMA 的发送/接收队列、完成通知属于不同层。</li>
+<li><strong>目标端执行块读。</strong>目标端（target）收到消息，解析命令、找到命名空间（namespace，可寻址的逻辑块设备），向本地 NVMe 提交读。SSD 通过 PCIe 上的 DMA 将数据搬入目标机的 I/O 缓冲区；服务端仍负责命令处理和错误判断。</li>
+<li><strong>目标 RNIC 写回主机内存。</strong>标准 NVMe/RDMA 的这个读路径用目标发起的 RDMA WRITE 把数据放入主机所暴露的缓冲区，随后发响应。盘上的 NVMe READ 和网络上的 RDMA WRITE 是同一请求不同层的方向；这不是从远端 RAM 直接读出一个已知地址。</li>
+<li><strong>主机交完成。</strong>驱动用命令 ID 对上返回结果，再把块读完成交给应用。不能把 RNIC 的本地发送完成当作目标已经读盘。异常时还要按驱动的完成与恢复语义管理缓冲区，不能看到应用超时就假定远端不再访问它。</li>
+</ol>
+<p class="callout"><strong>对照上一课：</strong>Lustre 向应用提供文件语义；这里暴露的是块设备。RDMA 加速的是一段数据搬运。文件权限、副本、一致性以及写入持久化都要看上层或存储设备的协议，不能从这次读推得。</p></section>
+
+<section><h2 id="experiment">03 / 图 7：同一个实验里，先看低并发，再看分布</h2>
+<p>论文 §3、§4.2：fio 4 KiB 随机只读、direct I/O 绕过系统页缓存；本地直连（DAS）与 NVMe-oF/RoCEv2 对照，另有调优后的 iSCSI。整套平台用三块 Samsung PM1725，远端模式把三盘集中到 Xeon E7-8890 v4 目标机；发起端为 Xeon E5-2699 v4，ConnectX-4 100GbE 和 100GbE 交换机。<strong>图 7a 只开 1 个作业、1 个在途请求</strong>，不要把整套平台的三盘规模当成这个点的并发度。</p>
+<figure aria-labelledby="qd-caption">
+<div class="bar-chart" role="img" aria-label="图 7a 给出的低并发平均延迟，本地 83.5 微秒，NVMe-oF 95.2 微秒，iSCSI 145.8 微秒，使用同一从 0 开始的比例。">
+<div class="bar-row"><span>本地直连</span><div class="bar-track"><div class="bar" style="width:55.67%"></div></div><strong class="num">83.5 µs</strong></div>
+<div class="bar-row"><span>NVMe-oF</span><div class="bar-track"><div class="bar remote" style="width:63.47%"></div></div><strong class="num">95.2 µs</strong></div>
+<div class="bar-row"><span>iSCSI</span><div class="bar-track"><div class="bar extra" style="width:97.2%"></div></div><strong class="num">145.8 µs</strong></div>
+</div><figcaption id="qd-caption">按 Guz 等 SYSTOR ’17 §4.2 图 7a 正文的三个均值绘制，统一 0–150 µs，不是 CDF。11.7 µs 是 NVMe-oF 与本地的端到端均值差。</figcaption></figure>
+<p><strong>读图 8：</strong>作者用 ftrace 分解空载读。11.7 µs 里，网络和交换机合计约 2.43 µs；主机与目标端的软件路径都占一部分。只换更快的交换机不会把整个差值消掉。<a href="https://www.systor.org/2017/slides/NVMe-over-Fabrics_Performance_Characterization.pdf#page=18">作者报告第 18 页可跟踪两端调用</a>；本课图中的均值取自论文图 7a，不从幻灯分解图读取。</p>
+<p><strong>读图 7b/c：</strong>每格固定一个系统请求速率：480k 和 960k IOPS。横轴是延迟，纵轴是累积分布（CDF，表示有多少比例的请求在该时长内完成）。从 95% 水平线找交点，再向下读横轴，就是 p95。对比<strong>同一格、同一百分位</strong>的大致间距。作者在该平台报告两种 NVMe 路径的负载延迟接近，iSCSI 在增载后较早变陡；不要把图 7a 的 +11.7 µs 加到每个 p95 上。</p>
+<p class="muted">边界：QD1 均值不是排队预算；这是特定 2017 年硬件/软件和只读负载，不等于写尾延迟、复制成本或故障恢复。iSCSI 改变了存储协议栈，不能代替同一 NVMe 实现下的 RDMA vs NVMe/TCP 测试。</p>
+</section>
+
+<section><h2 id="exercise">04 / 练习：从 95% 出发，而不是从 11.7 µs 出发</h2>
+<p>你要判断远端盘是否满足「在 960k IOPS 时，4 KiB 读 p95 ≤ 500 µs」。同事只给你 95.2 µs，并说距离预算还很远。你该看原文哪张子图、从哪个轴出发？如果只拿到作者报告第 12 页，怎么查？</p>
+<details class="answer"><summary>展开参考答案</summary>
+<p>论文看图 7c：先固定 960k IOPS，从纵轴 95% 找 NVMe-oF 曲线的交点，再读横轴是否不超过 500 µs。报告第 12 页已经把 p95 单列成曲线，改为从横轴找对应 IOPS，再沿 NVMe-oF 的 p95 曲线读取纵轴；若图上没有精确采样点，只报告近似和读图误差。95.2 µs 是另一条件的均值，不能证明这个 SLO。</p>
+</details>
+<p><strong>迁移到自己的系统：</strong>如果想把缓存服务的本地 SSD 替换为远端块设备，先跑相同数据集和 direct I/O 的本地/远端对照：第一轮 QD1 定固定成本，第二轮让两组以同一请求速率增载；同时记实际完成 IOPS、p95/p99、主机与目标 CPU、目标盘队列和网卡流量。确认硬件与 NUMA 绑定一致再归因；远端容量更灵活，但目标端排队和故障恢复变成共享成本。</p></section>
+
+<section><h2 id="refs">资料与下一课</h2>
+<ul>
+<li><a href="https://www.systor.org/2017/program.html">SYSTOR 2017 正式议程</a> · <a href="https://doi.org/10.1145/3078468.3078483">正式论文与 DOI</a>。本课读 §2–3、§4.2 的正文和报告相关页，没有把会议版数据混进同作者的 <a href="https://doi.org/10.1145/3239563">2018 ToS 扩展版</a>。</li>
+<li><a href="https://www.systor.org/2017/slides/NVMe-over-Fabrics_Performance_Characterization.pdf">作者讲稿</a>：第 7–8 页实验配置，第 11–12 页负载曲线，第 18 页路径分解。<a href="https://nvmexpress.org/wp-content/uploads/NVM-Express-NVMe-over-RDMA-Transport-Specification-Revision-1.2-2025.08.01-Ratified.pdf">NVM Express NVMe/RDMA 1.2 传输规范</a>用于核对命令/数据顺序，不代表 2017 年同一实现。未确认原实验脚本的公开仓库或整份 PDF 的再分发许可，以上保留源链接。</li>
+</ul>
+<p><strong>下一课：</strong>同样用 RDMA，若应用要发的是「读对象」而不是读块命令，怎样让 RPC 送描述符、大数据走单边搬运？</p></section>
+<nav class="rdma-pager" aria-label="跨期阅读"><a class="rdma-prev" href="../2026-12-01/index.html"><small>← 上一期 · 2026-12-01</small>Lustre autoIO：用了 RDMA，还要不要页缓存？</a><a href="../index.html"><small>全部内容</small>返回归档</a></nav></main></div></div></body></html>
