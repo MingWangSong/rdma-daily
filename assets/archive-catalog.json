@@ -1,5 +1,12 @@
 [
   {
+    "path": "2026-12-03/",
+    "date": "2026-12-03",
+    "kind": "course",
+    "title": "Mercury：RPC 传句柄，谁来搬数据？",
+    "number": "11"
+  },
+  {
     "path": "2026-12-02/",
     "date": "2026-12-02",
     "kind": "course",
