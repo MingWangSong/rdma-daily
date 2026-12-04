@@ -1,5 +1,12 @@
 [
   {
+    "path": "2026-12-04/",
+    "date": "2026-12-04",
+    "kind": "course",
+    "title": "NFS 读文件，为什么会发 RDMA WRITE？",
+    "number": "12"
+  },
+  {
     "path": "2026-12-03/",
     "date": "2026-12-03",
     "kind": "course",
