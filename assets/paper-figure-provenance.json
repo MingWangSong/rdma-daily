@@ -1,0 +1,373 @@
+{
+  "scope": "公开导读所用少量原图面板；各图旁有原创分析和原始出处。仅截取所论证的示意、曲线或表格，不整页、不镜像正文、不制作可替代论文的图集。不对适用版权例外作保证。以下是本次回溯新增图，不含此前图。",
+  "figures": [
+    {
+      "path": "2026-11-23/index.html",
+      "id": "paper-excerpt-00",
+      "title": "图 1 · 一次 RDMA 访问会经过哪些硬件",
+      "source": "https://www.cs.cmu.edu/~xia/resources/Documents/kalia-usenix2016.pdf#page=3",
+      "author": "Anuj Kalia、Michael Kaminsky、David G. Andersen · USENIX ATC 2016",
+      "crop_box": [
+        70,
+        70,
+        296,
+        145
+      ],
+      "crop_units": "PDF points",
+      "sha256": "3ec2fe112cb617b04273a930680d781c0f06d2b5bf45ac44c7bb88c49f44da50",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-11-23/index.html",
+      "id": "paper-excerpt-01",
+      "title": "图 12(a)(b) · 从每秒操作数读出瓶颈切换",
+      "source": "https://www.cs.cmu.edu/~xia/resources/Documents/kalia-usenix2016.pdf#page=10",
+      "author": "Anuj Kalia、Michael Kaminsky、David G. Andersen · USENIX ATC 2016",
+      "crop_box": [
+        72,
+        166,
+        386,
+        285
+      ],
+      "crop_units": "PDF points",
+      "sha256": "b383f381364edc05a4cd353499a1c2d9d4da77dd37c5cfddff0ac6a81221b61e",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-11-24/index.html",
+      "id": "paper-excerpt-02",
+      "title": "图 4 · 两个 WQE 如何交给 RNIC",
+      "source": "https://www.cs.cmu.edu/~xia/resources/Documents/kalia-usenix2016.pdf#page=4",
+      "author": "Anuj Kalia、Michael Kaminsky、David G. Andersen · USENIX ATC 2016",
+      "crop_box": [
+        314,
+        163,
+        542,
+        217
+      ],
+      "crop_units": "PDF points",
+      "sha256": "2a66e4afbf9a8b5b9a83e1eefbe797c4da17858895960f3f26731961e63731fa",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-11-24/index.html",
+      "id": "paper-excerpt-03",
+      "title": "图 9 · HERD 的单线程收益和整机收益",
+      "source": "https://www.cs.cmu.edu/~xia/resources/Documents/kalia-usenix2016.pdf#page=8",
+      "author": "Anuj Kalia、Michael Kaminsky、David G. Andersen · USENIX ATC 2016",
+      "crop_box": [
+        314,
+        67,
+        542,
+        183
+      ],
+      "crop_units": "PDF points",
+      "sha256": "c9bc7de6b75910c1a41503732728f65d6c983c8d4f3f579f5cf53f70d8906404",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-11-25/index.html",
+      "id": "paper-excerpt-04",
+      "title": "图 5 · 两道校验对应哪两段内存",
+      "source": "https://files.usenix.org/s3fs-public/cdn/atc13-mitchell.pdf#page=6",
+      "author": "Christopher Mitchell、Yifeng Geng、Jinyang Li · USENIX ATC 2013",
+      "crop_box": [
+        316,
+        64,
+        552,
+        156
+      ],
+      "crop_units": "PDF points",
+      "sha256": "a7b1c2e2aa2e00640bdb7108fa94edfaded748d2bee4d24f02734c3ee48e7277",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-11-25/index.html",
+      "id": "paper-excerpt-05",
+      "title": "图 9 · 冲突少了，重读就少了吗",
+      "source": "https://files.usenix.org/s3fs-public/cdn/atc13-mitchell.pdf#page=9",
+      "author": "Christopher Mitchell、Yifeng Geng、Jinyang Li · USENIX ATC 2013",
+      "crop_box": [
+        69,
+        486,
+        296,
+        648
+      ],
+      "crop_units": "PDF points",
+      "sha256": "e0feec81d36c27462a862e93dbb79c0a33d7dc087dc9cfdd2a32885973a3567e",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-11-26/index.html",
+      "id": "paper-excerpt-06",
+      "title": "图 8 · 为什么一个版本号不够",
+      "source": "https://www.usenix.org/system/files/conference/nsdi14/nsdi14-paper-dragojevic.pdf#page=8",
+      "author": "Aleksandar Dragojević 等 · USENIX NSDI 2014",
+      "crop_box": [
+        70,
+        65,
+        300,
+        115
+      ],
+      "crop_units": "PDF points",
+      "sha256": "a916e2a72ef553dcb6b4df0a81e53bae2240d1d0762cf3563eb1dc0f97b336cc",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-11-26/index.html",
+      "id": "paper-excerpt-07",
+      "title": "图 12 · 查找吞吐和延迟要分开看",
+      "source": "https://www.usenix.org/system/files/conference/nsdi14/nsdi14-paper-dragojevic.pdf#page=11",
+      "author": "Aleksandar Dragojević 等 · USENIX NSDI 2014",
+      "crop_box": [
+        69,
+        64,
+        303,
+        375
+      ],
+      "crop_units": "PDF points",
+      "sha256": "fc4860e8bdad7d83807446481b335bbc2195f63f0d57fa1d20779b46dafdce1c",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-03/index.html",
+      "id": "paper-excerpt-08",
+      "title": "图 3 · RPC 传句柄，服务端另行搬数据",
+      "source": "https://www.queensu.ca/academia/afsahi/pprl/papers/Cluster-2013.pdf#page=4",
+      "author": "Jerome Soumagne 等 · IEEE CLUSTER 2013",
+      "crop_box": [
+        314,
+        52,
+        558,
+        194
+      ],
+      "crop_units": "PDF points",
+      "sha256": "0000bae11666e22641140165f876d1dde77a9969a8f9c30d8496adc411658b21",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-03/index.html",
+      "id": "paper-excerpt-09",
+      "title": "表 I · 相同总量，不同流水粒度",
+      "source": "https://www.queensu.ca/academia/afsahi/pprl/papers/Cluster-2013.pdf#page=7",
+      "author": "Jerome Soumagne 等 · IEEE CLUSTER 2013",
+      "crop_box": [
+        65,
+        380,
+        284,
+        497
+      ],
+      "crop_units": "PDF points",
+      "sha256": "84e7990be62018ee68c5ae3879db801babe4d8b79e3a5636acd31883bc25238a",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-04/index.html",
+      "id": "paper-excerpt-10",
+      "title": "图 10 下半部 · 历史原型如何取回 RPC 大结果",
+      "source": "https://conferences.sigcomm.org/sigcomm/2003/workshop/niceli/papers/nfsrdma-paper.pdf#page=6",
+      "author": "Brent Callaghan 等 · ACM SIGCOMM 2003 Workshops",
+      "crop_box": [
+        315,
+        225,
+        537,
+        416
+      ],
+      "crop_units": "PDF points",
+      "sha256": "f2bd8d38d6cb102cf95c00f34657db274a225db019f19a2bd353ac516006c33e",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-04/index.html",
+      "id": "paper-excerpt-11",
+      "title": "图 15 · GigaSwift TCP 顺序读",
+      "source": "https://conferences.sigcomm.org/sigcomm/2003/workshop/niceli/papers/nfsrdma-paper.pdf#page=10",
+      "author": "Brent Callaghan 等 · ACM SIGCOMM 2003 Workshops",
+      "crop_box": [
+        300,
+        50,
+        547,
+        257
+      ],
+      "crop_units": "PDF points",
+      "sha256": "9bccbad67397ef0bb7d33608d8087c8407fe7b05d316d16eb7fcdd1b56a08350",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-04/index.html",
+      "id": "paper-excerpt-12",
+      "title": "图 16 · Emulex RDMA 顺序读",
+      "source": "https://conferences.sigcomm.org/sigcomm/2003/workshop/niceli/papers/nfsrdma-paper.pdf#page=10",
+      "author": "Brent Callaghan 等 · ACM SIGCOMM 2003 Workshops",
+      "crop_box": [
+        300,
+        283,
+        547,
+        485
+      ],
+      "crop_units": "PDF points",
+      "sha256": "a88c8ec73b7a7f30c4dfa1b71382c603a21814af9f6e261c6d00803ecfa9d0cc",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-05/index.html",
+      "id": "paper-excerpt-13",
+      "title": "图 16 · 预读深度不是 Credit 的实测扫参",
+      "source": "https://conferences.sigcomm.org/sigcomm/2003/workshop/niceli/papers/nfsrdma-paper.pdf#page=10",
+      "author": "Brent Callaghan 等 · ACM SIGCOMM 2003 Workshops",
+      "crop_box": [
+        300,
+        283,
+        547,
+        485
+      ],
+      "crop_units": "PDF points",
+      "sha256": "a88c8ec73b7a7f30c4dfa1b71382c603a21814af9f6e261c6d00803ecfa9d0cc",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-06/index.html",
+      "id": "paper-excerpt-14",
+      "title": "图 10 下半部 · Done 通知属于传输层",
+      "source": "https://conferences.sigcomm.org/sigcomm/2003/workshop/niceli/papers/nfsrdma-paper.pdf#page=6",
+      "author": "Brent Callaghan 等 · ACM SIGCOMM 2003 Workshops",
+      "crop_box": [
+        315,
+        225,
+        537,
+        416
+      ],
+      "crop_units": "PDF points",
+      "sha256": "f2bd8d38d6cb102cf95c00f34657db274a225db019f19a2bd353ac516006c33e",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-06/index.html",
+      "id": "paper-excerpt-15",
+      "title": "图 17 · 同吞吐对比 CPU，而不是比较重放",
+      "source": "https://conferences.sigcomm.org/sigcomm/2003/workshop/niceli/papers/nfsrdma-paper.pdf#page=11",
+      "author": "Brent Callaghan 等 · ACM SIGCOMM 2003 Workshops",
+      "crop_box": [
+        49,
+        49,
+        288,
+        258
+      ],
+      "crop_units": "PDF points",
+      "sha256": "bead392e3915c7f42459dbd0f5f87f00d840ff3c2d8b5af8383fdccdab9dcab0",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-07/index.html",
+      "id": "paper-excerpt-16",
+      "title": "图 10 上半部 · NFS WRITE 的大参数怎样被搬走",
+      "source": "https://conferences.sigcomm.org/sigcomm/2003/workshop/niceli/papers/nfsrdma-paper.pdf#page=6",
+      "author": "Brent Callaghan 等 · ACM SIGCOMM 2003 Workshops",
+      "crop_box": [
+        315,
+        48,
+        537,
+        210
+      ],
+      "crop_units": "PDF points",
+      "sha256": "fc25cbf39c483c8850bd9a18742320b14c892eafd8fe17f9df1638cb515087fc",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-07/index.html",
+      "id": "paper-excerpt-17",
+      "title": "图 18 · 关闭预读后，CPU 比例随请求大小变化",
+      "source": "https://conferences.sigcomm.org/sigcomm/2003/workshop/niceli/papers/nfsrdma-paper.pdf#page=11",
+      "author": "Brent Callaghan 等 · ACM SIGCOMM 2003 Workshops",
+      "crop_box": [
+        49,
+        424,
+        290,
+        594
+      ],
+      "crop_units": "PDF points",
+      "sha256": "18cb31ac8a81f31638e546bcabc3719cb22c49433d705a9937527588405b3624",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-05/index.html",
+      "id": "paper-excerpt-18",
+      "title": "作者报告第 14 页 · Credit 在传输头的哪个位置",
+      "source": "https://conferences.sigcomm.org/sigcomm/2003/workshop/niceli/presentations/nfsrdma-slides.pdf#page=14",
+      "author": "Brent Callaghan 等 · SIGCOMM 2003 Workshops 作者报告",
+      "crop_box": [
+        72,
+        157,
+        725,
+        527
+      ],
+      "crop_units": "PDF points",
+      "sha256": "61ee1a1be66534717ee58096c18dd3f5a4872d2c585cdc62c1bb945a5385a685",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-02/index.html",
+      "id": "paper-excerpt-19",
+      "title": "图 7a · 空载 4 KiB 读延迟分布",
+      "source": "https://www.academia.edu/figures/26209989/figure-7-read-latency-cdf-under-different-loads-for-das-nvmf",
+      "author": "Zvika Guz 等 · ACM SYSTOR 2017 · 正式会议版",
+      "crop_box": [
+        0,
+        0,
+        674,
+        464
+      ],
+      "crop_units": "source image pixels",
+      "sha256": "f7e8b66389e2be1b3f5cb42926ccf605720edc82a4a6e4d1bdbcd278cc0c5ec7",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-02/index.html",
+      "id": "paper-excerpt-20",
+      "title": "图 7b · 480k IOPS 的读延迟分布",
+      "source": "https://www.academia.edu/figures/26209989/figure-7-read-latency-cdf-under-different-loads-for-das-nvmf",
+      "author": "Zvika Guz 等 · ACM SYSTOR 2017 · 正式会议版",
+      "crop_box": [
+        692,
+        0,
+        1358,
+        464
+      ],
+      "crop_units": "source image pixels",
+      "sha256": "f1c9463333d197589ccca57457ea586bf065be13289596ca3f830f157e65265a",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-02/index.html",
+      "id": "paper-excerpt-21",
+      "title": "图 7c · 960k IOPS 的读延迟分布",
+      "source": "https://www.academia.edu/figures/26209989/figure-7-read-latency-cdf-under-different-loads-for-das-nvmf",
+      "author": "Zvika Guz 等 · ACM SYSTOR 2017 · 正式会议版",
+      "crop_box": [
+        1379,
+        0,
+        2030,
+        464
+      ],
+      "crop_units": "source image pixels",
+      "sha256": "9cbc8758c5edadd9d11134f4ce9e667e7007d8d60a1139508cb53acb0bfabc7b",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-02/index.html",
+      "id": "paper-excerpt-22",
+      "title": "图 8 · 空载读的端到端开销从哪里来",
+      "source": "https://www.academia.edu/figures/26209979/figure-8-breakdown-of-nvmf-end-to-end-latency-for-an",
+      "author": "Zvika Guz 等 · ACM SYSTOR 2017 · 正式会议版",
+      "crop_box": [
+        0,
+        0,
+        956,
+        302
+      ],
+      "crop_units": "source image pixels",
+      "sha256": "e001e478956a11024c24e1a1a09cb00ef35922234c2ae8734c66761285714071",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    }
+  ]
+}

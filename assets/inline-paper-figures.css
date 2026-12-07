@@ -1,0 +1,21 @@
+.paper-excerpt{margin:.8rem 0 1rem;max-width:100%;min-width:0}
+.paper-excerpt button{display:block;width:min(100%,var(--fig-size,46rem));max-width:100%;margin:0;padding:0;border:1px solid #576779;border-radius:.35rem;background:#fff;cursor:zoom-in;overflow:hidden}
+.paper-excerpt img{display:block;width:100%;height:auto;max-height:none;object-fit:contain;background:#fff}
+.paper-excerpt figcaption{display:block;margin:.42rem 0 0;line-height:1.52;font-size:.89rem;color:#bdcad8}
+.paper-excerpt figcaption strong{color:#f3f6fa}
+.paper-excerpt .paper-excerpt-source{display:block;font-size:.78rem;margin-top:.18rem;color:#aab9c9}
+.paper-excerpt-source a{white-space:normal}
+.paper-excerpt-zoom:focus-visible,.paper-figure-viewer button:focus-visible{outline:2px solid #76e2c8;outline-offset:3px}
+.paper-figure-viewer{box-sizing:border-box;width:min(94vw,72rem);max-width:none;max-height:92dvh;padding:0;border:1px solid #607080;border-radius:.5rem;background:#131c26;color:#ecf4fb}
+.paper-figure-viewer::backdrop{background:#060b12d9}
+.paper-figure-viewer>*{box-sizing:border-box}
+.paper-figure-viewer header{display:flex;justify-content:space-between;align-items:center;gap:.7rem;padding:.5rem .75rem;position:sticky;top:0;background:#131c26;z-index:1}
+.paper-figure-viewer button{font:inherit;color:inherit;background:#233142;border:1px solid #61758c;border-radius:.3rem;padding:.24rem .56rem;white-space:nowrap;cursor:pointer}
+.paper-figure-viewer .paper-figure-scroll{background:white;overflow:auto;overscroll-behavior:contain;text-align:center}
+.paper-figure-viewer img{display:block;margin:auto;height:auto;width:100%;max-width:var(--image-width,72rem);background:white;cursor:zoom-in}
+.paper-figure-viewer img.is-full{width:max(100%,var(--image-width));max-width:none;cursor:zoom-out}
+.paper-figure-viewer .paper-figure-note{padding:.4rem .75rem .65rem;margin:0;font-size:.88rem}
+@media(max-width:580px){.paper-excerpt figcaption{font-size:.86rem}.paper-figure-viewer{width:96vw}}
+.paper-excerpt-set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;align-items:start}
+.paper-excerpt-set .paper-excerpt{margin:.55rem 0 .7rem;min-width:0}
+@media(max-width:740px){.paper-excerpt-set{display:block}}
