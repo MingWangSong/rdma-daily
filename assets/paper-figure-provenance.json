@@ -368,6 +368,38 @@
       "crop_units": "source image pixels",
       "sha256": "e001e478956a11024c24e1a1a09cb00ef35922234c2ae8734c66761285714071",
       "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-12-04/index.html",
+      "id": "paper-excerpt-nfs-call",
+      "title": "图 10 上半部 · NFS WRITE：服务端拉取写入数据",
+      "source": "https://conferences.sigcomm.org/sigcomm/2003/workshop/niceli/papers/nfsrdma-paper.pdf#page=6",
+      "author": "Brent Callaghan 等 · ACM SIGCOMM 2003 Workshops",
+      "crop_box": [
+        315,
+        48,
+        537,
+        210
+      ],
+      "crop_units": "PDF points",
+      "sha256": "fc25cbf39c483c8850bd9a18742320b14c892eafd8fe17f9df1638cb515087fc",
+      "basis": "仅限正文紧邻技术评论所需要的原图局部；不表示开放许可，不替代原作。"
+    },
+    {
+      "path": "2026-11-25/index.html",
+      "id": "paper-excerpt-pilaf-layout",
+      "title": "图 4 · Pilaf GET：先拿索引，再读完整键和值",
+      "source": "https://files.usenix.org/s3fs-public/cdn/atc13-mitchell.pdf#page=5",
+      "author": "Christopher Mitchell、Yifeng Geng、Jinyang Li · USENIX ATC 2013",
+      "crop_box": [
+        316,
+        138,
+        547,
+        234
+      ],
+      "crop_units": "PDF points",
+      "sha256": "3d4a53bee75935325bba7b8c2af319a6f90c89acdc2ef3fdaf5f2a37ceda1646",
+      "basis": "仅取正文逐步讲解的 Fig. 4 结构图，不包含原文段落；为必要技术评论，不表示开放许可。"
     }
   ]
 }

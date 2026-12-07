@@ -19,3 +19,4 @@
 .paper-excerpt-set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;align-items:start}
 .paper-excerpt-set .paper-excerpt{margin:.55rem 0 .7rem;min-width:0}
 @media(max-width:740px){.paper-excerpt-set{display:block}}
+.paper-excerpt-set.paper-excerpt-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
