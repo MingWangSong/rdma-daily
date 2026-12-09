@@ -1,5 +1,12 @@
 [
   {
+    "path": "2026-12-09/",
+    "date": "2026-12-09",
+    "kind": "course",
+    "title": "远端读 4 KiB，ReFlex 的 21 µs 花在哪？",
+    "number": "17"
+  },
+  {
     "path": "2026-12-08/",
     "date": "2026-12-08",
     "kind": "course",
