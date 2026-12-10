@@ -9,7 +9,7 @@ table caption{text-align:left;color:var(--muted);margin:.3em 0}table{margin:.45e
 </div></details></aside><div class="rdma-content"><main id="rdma-main"><header><p class="tag">RDMA 经典论文导读 · 18 / 性能曲线 · 2026-12-10 · 25 分钟</p>
 <h1>第 18 课｜850K IOPS 很快，但多少 IOPS 才能用？</h1>
 <p>这节只练一件事：给存储服务一条尾延迟红线，找出它在红线以内能完成多少请求。上节的 21 µs 和这节的 850K IOPS，来自<strong>两种不同的实验</strong>，不能拼成一个性能承诺。</p>
-<p class="meta">ReFlex: Remote Flash ≈ Local Flash · Ana Klimovic、Heiner Litz、Christos Kozyrakis（Stanford University） · ACM ASPLOS 2017，4 月 8–12 日，西安 · 正式会议论文，经典回顾。</p></header>
+<p class="meta">ReFlex: Remote Flash ≈ Local Flash · Ana Klimovic、Heiner Litz、Christos Kozyrakis（Stanford University） · ACM ASPLOS 2017，论文 4 月 4 日出版，会议 4 月 8–12 日在西安举行 · 正式会议论文，经典回顾。</p></header>
 <section><h2 id="reading">01 · 读前先分清：快，是哪一种快？</h2>
 <p>想象一个远端 SSD 给在线服务做缓存。前台只取一个小块，用户等着结果；后台预取可以慢一点。如果两类请求一起加压，整体每秒完成更多，不等于前台读得更快。<strong>IOPS</strong> 是每秒完成的 I/O 数；<strong>p95</strong> 是约 95% 请求在这个时间以内完成，不是平均值，也不描述最慢 1% 的情况。<strong>SLO</strong> 是服务目标，例如“前台 4 KiB READ 的 p95 ≤ 300 µs”。</p>
 <p><strong>阅读路线（5 + 10 + 10 分钟）：</strong>先看 ReFlex §5.1 的 I/O size 与 Baseline，确认为什么从 4 KB 改成 1 KB；再读 §5.3 的第一段和 Fig. 4（PDF 第 9 页）；最后做本文练习。先跳过同一页的 Fig. 5 和 QoS 章节，不把多租户隔离和单一负载的容量混为一谈。</p></section>
@@ -39,6 +39,6 @@ table caption{text-align:left;color:var(--muted);margin:.3em 0}table{margin:.45e
 <p><strong>下一课：</strong>看 ReFlex 如何保护有延迟目标的前台租户，同时把余量留给后台。</p></section>
 <section><h2 id="sources">资料与阅读范围</h2>
 <ul><li><a href="https://mast.stanford.edu/pubs/reflex_remote_flash_local_flash/paper.pdf#page=9">ReFlex 原文，Fig. 4 / §5.3</a>（已读 §5.1–5.3、Table 2 对照；作者 PDF 许可不覆盖本公开归档转贴，正文按实验事实整理）。</li>
-<li><a href="https://files.futurememorystorage.com/proceedings/2017/20170809_SIT7_Klimovic.pdf#page=27">Klimovic 等的 FMS 2017 报告，第 27 页</a>；<a href="https://github.com/stanford-mast/reflex">Stanford 原型仓库</a>；<a href="../2026-12-09/references/reflex/reflex_server.c">上期归档的实现代码</a>（不是论文实验的精确 commit）。</li>
+<li><a href="https://mast.stanford.edu/pubs/reflex_remote_flash_local_flash/">Stanford 作者项目页</a>；<a href="https://github.com/stanford-mast/reflex">Stanford 原型仓库</a>；<a href="../2026-12-09/references/reflex/reflex_server.c">上期归档的实现代码</a>（不是论文实验的精确 commit）。</li>
 <li><a href="https://cgi.di.uoa.gr/~vkarakos/papers/asplos24_bypassd.pdf#page=10">BypassD §6.3、Fig. 9</a>及 <a href="https://github.com/MingWangSong/rdma-daily/blob/main/2026-12-10/references/README.md">图源与复用说明</a>。</li></ul></section>
 <nav class="rdma-pager" aria-label="跨期阅读"><a class="rdma-prev" href="../2026-12-09/index.html"><small>← 上一期 · 2026-12-09</small>远端读 4 KiB，ReFlex 的 21 µs 花在哪？</a><a href="../index.html"><small>全部内容</small>返回归档</a></nav></main></div></div></body></html>
