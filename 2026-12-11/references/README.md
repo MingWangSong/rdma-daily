@@ -1,0 +1,5 @@
+# 参考资料
+
+- Ana Klimovic, Heiner Litz, Christos Kozyrakis（Stanford University）, ReFlex: Remote Flash ≈ Local Flash, ACM ASPLOS 2017. [DOI](https://doi.org/10.1145/3037697.3037732) · [作者发布版本](https://mast.stanford.edu/pubs/reflex_remote_flash_local_flash/paper.pdf#page=9) · [Stanford 项目页](https://mast.stanford.edu/pubs/reflex_remote_flash_local_flash/)。作者 PDF 首页的许可未覆盖本公开仓库转载；不镜像 PDF 或主实验图。Fig. 5(a,b) 的事实数据和定性对照保留在 HTML。
+- [Stanford ReFlex 实现](https://github.com/stanford-mast/reflex)。沿用[已归档的实现片段及许可](../../2026-12-09/references/reflex/)；固定版本为 2018 年的后续实现，不宣称与论文实验快照一致。
+- Sujay Yadalam, Chloe Alverti, Vasileios Karakostas, Jayneel Gandhi, Michael Swift, BypassD: Enabling fast userspace access to shared SSDs, ACM ASPLOS 2024. [DOI](https://doi.org/10.1145/3617232.3624854)。图像为[论文 Fig. 11（PDF 第 10 页）](https://cgi.di.uoa.gr/~vkarakos/papers/asplos24_bypassd.pdf#page=10)原始绘图面板的裁切，由本文内嵌 WebP；坐标、分组、图例无修改。论文首页注明 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，面板无单独第三方声明。本课仅引用该补图，没有把 BypassD 作为第二篇导读。
