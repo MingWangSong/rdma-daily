@@ -1,0 +1,40 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第 25 课｜包发完了，为什么请求还在占地方？</title><style>
+:root{color-scheme:dark;--bg:#0b1220;--p:#111d2d;--fg:#e7eff8;--muted:#adbed4;--line:#2d4058;--acc:#79dfcc;--link:#91cbff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:940px;margin:auto;padding:18px clamp(13px,3vw,28px) 30px}a{color:var(--link);text-underline-offset:.17em}a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px}h1,h2,h3{line-height:1.27;margin:0 0 .38em;overflow-wrap:anywhere}h1{font-size:clamp(25px,4vw,37px)}h2{font-size:22px}h3{font-size:16px}p,ol,ul{margin:.3em 0 .65em}ol,ul{padding-left:1.4em}li{margin:.2em 0}header{padding:4px 0 12px}section{border-top:1px solid var(--line);padding:13px 0 6px}h2{scroll-margin-top:4rem}.tag{font:700 12px/1.45 ui-monospace,monospace;color:var(--acc);letter-spacing:.06em}.meta,small,figcaption{color:var(--muted);font-size:14px}figure,details,.note{margin:.65em 0;padding:9px 12px;background:var(--p);border-left:2px solid var(--acc)}summary{cursor:pointer;font-weight:700;color:var(--link)}code{color:#a8e6d8;overflow-wrap:anywhere}.flows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.flows>div{min-width:0}.flows ol{margin:0}.stats{display:grid;grid-template-columns:minmax(6.3rem,auto) minmax(0,1fr);gap:7px 10px;align-items:center;margin-bottom:5px}.track{height:15px;background:#24354b;border-radius:2px}.bar{height:100%;border-radius:2px;background:var(--acc)}.tcp{background:#8ecbff}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}@media(max-width:600px){.flows{grid-template-columns:minmax(0,1fr)}.flows>div+div{border-top:1px solid var(--line);padding-top:7px}}@media(max-width:480px){body{font-size:15px}figure,details,.note{padding:7px 9px}th,td{padding:5px 3px}}
+table caption{text-align:left;color:var(--muted);margin:.3em 0}table{margin:.45em 0 .8em}</style><link rel="stylesheet" href="../assets/inline-paper-figures.css"><script defer src="../assets/inline-paper-figures.js"></script><!-- rdma-nav:v2 --><link rel="stylesheet" href="../assets/archive-nav.css?v=1"><script src="../assets/archive-nav.js?v=2" defer></script></head><body><a class="rdma-skip" href="#rdma-main">跳到正文</a><div class="rdma-shell"><aside class="rdma-rail" data-root="../" data-current="2026-12-17/">
+<details class="rdma-nav-menu" open><summary class="rdma-nav-toggle">目录与往期</summary><div class="rdma-nav-wrap">
+<a class="rdma-home" href="../index.html">RDMA DAILY / 归档</a>
+<nav class="rdma-local" aria-label="本篇目录"><p class="rdma-nav-title">本篇目录</p><ul><li><a href="#reading">01 · 阅读路线</a></li><li><a href="#ledgers">02 · 三本账，各数什么？</a></li><li><a href="#figure">03 · 原图右侧：两个额度如何搬完三包</a></li><li><a href="#experiment">04 · 论文实验：约两万个会话，不是两万个在途请求</a></li><li><a href="#practice">05 · 落到存储：槽没满，为什么仍要拒绝？</a></li><li><a href="#sources">资料与阅读范围</a></li></ul></nav>
+<nav aria-label="历期与研究专题"><p class="rdma-nav-title">跨期导航</p><div class="rdma-shelf"></div>
+<ul><li><a href="../index.html#course">全部经典课 →</a></li><li><a href="../index.html#daily">全部早期日报 →</a></li><li><a href="../index.html#report">研究专题 →</a></li></ul></nav>
+</div></details></aside><div class="rdma-content"><main id="rdma-main"><header><p class="tag">RDMA 经典论文导读 · 25 / 流量控制 · 2026-12-17 · 25 分钟</p>
+<h1>第 25 课｜包发完了，为什么请求还在占地方？</h1>
+<p><strong>用 eRPC 区分三本账：在途包、未完成请求、仍被占用的内存。</strong>上一课把慢任务移出收包线程。这一课看：收包线程已经恢复工作，为什么仍可能不该接更多业务？</p>
+<p class="meta">Anuj Kalia、David G. Andersen（Carnegie Mellon University）；Michael Kaminsky（Intel Labs）。<i>Datacenter RPCs can be General and Fast</i>，USENIX NSDI ’19，2019-02-26 至 28，Boston。</p></header>
+<section><h2 id="reading">01 · 阅读路线</h2><ol>
+<li>7 分钟：读 <a href="https://www.usenix.org/system/files/nsdi19-kalia.pdf#page=7">§4.3（PDF 第 7 页，印刷页 6）</a>开头与下一页的 §4.3.1–4.3.2，圈出“请求槽”和“包额度”各用什么单位。</li>
+<li>10 分钟：看 <a href="https://www.usenix.org/system/files/nsdi19-kalia.pdf#page=8">Fig. 3 右图与 §5.1（PDF 第 8 页，印刷页 7）</a>，逐条对账。左图只作对照，今天跳过 §5.2 的拥塞控制。</li>
+<li>8 分钟：读 <a href="https://www.usenix.org/system/files/nsdi19-kalia.pdf#page=10">§6.3（PDF 第 10–11 页，印刷页 9–10）</a>，再做练习。</li></ol></section>
+<section><h2 id="ledgers">02 · 三本账，各数什么？</h2>
+<p>假设客户端向缓存服务读一块数据。网卡把报文 DMA 到预先挂在接收队列上的缓冲区；软件取走报文、推进请求。若没命中，工作线程可能还在等盘。这个时候，接收位置、请求状态、工作线程持有的数据可能处于三种不同状态。</p>
+<table><caption>额度不能混用；每项的释放条件不同</caption><thead><tr><th>账本</th><th>单位</th><th>何时归还</th></tr></thead><tbody>
+<tr><td>网络额度（credit）</td><td>一个要等回包的包</td><td>客户端收到对应的额度归还或响应。服务端接收队列（RQ）已经具备继续推进的条件，不代表业务完成。</td></tr>
+<tr><td>eRPC 请求槽（RPC slot）</td><td>一个在途 RPC</td><td>请求完整结束才能复用状态。单个响应包不一定是最后一个。槽满后，新请求可在客户端排队，并非天然拒绝。</td></tr>
+<tr><td>业务保留内存（retained bytes）</td><td>实际还活着的字节</td><td>最后一个业务或 I/O 使用方放手时，由应用按所有权规则回收。这是存储服务的独立账本，并非 eRPC 的 credit。</td></tr>
+</tbody></table>
+<p>服务端业务线程采用什么并发上限，也是独立选择。即使网络窗口只容纳两个包，也不能据此断定“最多两个缓存任务”。</p></section>
+<section><h2 id="figure">03 · 原图右侧：两个额度如何搬完三包</h2>
+<figure class="paper-excerpt"><img src="references/erpc-fig3.webp" alt="eRPC 论文图 3：左为单包 RPC，右为三个请求包与三个响应包，保留 Client、Server 和四种箭头的图例" width="555" height="252"><figcaption><span class="paper-excerpt-analysis">先看右图：请求包 1、2 的额度由 CR 归还，最后一个由首个响应归还。</span> Fig. 3，原图局部，PDF 第 8 页。右图纵向是先后顺序，不是实测时间轴。<a href="https://www.usenix.org/system/files/nsdi19-kalia.pdf#page=8">对照原页</a></figcaption></figure>
+<ol><li><strong>先发请求包 1、2：</strong>客户端额度 2 → 0。服务端对非末尾包发额度归还（CR，credit return）；一个 CR 到达，才有位置发请求包 3。</li>
+<li><strong>最后一个请求包不额外发 CR：</strong>服务端执行缓存查找或等后端，准备响应。响应包 1 带回最后一个请求包占用的额度。此前收到的 CR 不能当作查找结果。</li>
+<li><strong>客户端拉后续响应：</strong>收到响应包 1 后，客户端发 RFR（request-for-response，索要后续响应的控制包）；它也占一个额度，对应响应包回来再归还。服务端不自行把剩余响应连发。最后一包收到，才能对这次读完成组装并交给客户端应用。</li></ol>
+<p class="note"><strong>停一下：</strong>如果缓存未命中、业务在等盘，前两个请求包的归还需要等盘完成吗？不需要；但最后一个请求包的额度要等首个响应，对应的 RPC 槽也不会因前两个 CR 而释放。图也不显示复制或持久化。这是双边数据报 RPC，不是 NIC 自己执行的单边 RDMA READ。</p></section>
+<section><h2 id="experiment">04 · 论文实验：约两万个会话，不是两万个在途请求</h2>
+<p>§6.3 在 100 台 ConnectX-4 节点的 25 GbE 集群上，沿用 §6.2 的 32 B 小 RPC、每批 3 条；每个线程主动与全集群的其余线程建会话，同时承接对方的会话。10 线程/节点时，单节点有 10 × 999 个客户端会话和同样多的服务端会话，共 <strong>19,980 个</strong>。作者在 §4.3.2 给出每会话 32 个额度的设定。</p>
+<p>这一档平均 <strong>12.3 M RPC/s/节点，对应文中 18.1 Gb/s</strong>，低于该链路约 23 Gb/s 的可用速率。对照较少线程时，作者在超过 2 线程后观测到少量重传；这不是把额度从 1 调到 32 的单变量实验，也没有测存储、应用排队或大响应 p99。连接状态多并不意味着每个会话同时跑满。</p>
+<p>把 RQ（接收队列）想成一排已配好收包缓冲的位置。论文保守地以 <code>floor(RQ 条目数 / C)</code> 约束<strong>一个 Rpc</strong>的会话数，两个方向的角色都计入。用较大 C 可留更多在途数据，窗口大致可参考一个带宽延迟积（BDP）能容纳的包数；同时接的会话会更少，或要花更多主机内存放 RQ。它不是应用背压，更不是交换机完全无排队的保证。</p></section>
+<section><h2 id="practice">05 · 落到存储：槽没满，为什么仍要拒绝？</h2>
+<p>一个读服务最多接受 8 个在途读，另给出 8 MiB 的响应暂存上限。现在已有一个 4 MiB 响应还被传输层持有，新请求也要借 4 MiB；两者填满字节预算。第三个 4 MiB 读即便有请求槽、也有发送额度，仍应等待内存或改走限量分段读取。用分段时计入已预取和仍未释放的段，不能把同一段同时算两次。</p>
+<details><summary>无网卡练习 · 512 个 RQ 位置，怎样分？</summary><p>每会话 8 个额度，最多几个会话？若要 128 个会话且 RQ 不扩容，C 至多多少？若数据发送完但重试仍可能引用响应缓存，能立刻归还这批字节吗？</p><p><strong>答案：</strong>64 个；C 至多 4；不能。网络确认、业务请求结束、最后一个缓冲所有者退出是不同事件。上线前分别看额度等待、请求排队、保留字节及最老持有时间，不要看到延迟就先加额度。</p></details>
+<p><strong>下一课：</strong>有了字节上限，再看可变大小的读写如何选 buffer 大小，以及归还 buffer 和注销整块注册内存为什么不是一回事。</p></section>
+<section><h2 id="sources">资料与阅读范围</h2><p><a href="https://www.usenix.org/conference/nsdi19/presentation/kalia">USENIX 会议页（报告、讲稿）</a> · <a href="https://www.usenix.org/system/files/nsdi19-kalia.pdf">正式论文</a> · <a href="https://github.com/erpc-io/eRPC">作者源码</a>。本课核对 §4.3–4.3.2、§5.1/Fig. 3、§6.2 实验设置及 §6.3。原图仅取讲解所需的协议图及图例作学术评论，未核实全文再分发许可，未镜像 PDF。</p><p><a href="../2026-12-16/">← 上一课：eRPC 的回调分流</a> · <a href="../index.html#course">课程归档</a></p></section>
+<nav class="rdma-pager" aria-label="跨期阅读"><a class="rdma-prev" href="../2026-12-16/index.html"><small>← 上一期 · 2026-12-16</small>第 24 课｜别让慢请求卡住收包：eRPC 的回调分流</a><a href="../index.html"><small>全部内容</small>返回归档</a></nav></main></div></div></body></html>
