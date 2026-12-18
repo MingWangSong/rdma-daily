@@ -1,0 +1,106 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第 26 课｜RDMA 缓冲池：什么时候能还，什么时候能注销？</title><style>figure img{max-width:100%;height:auto}section[id]{scroll-margin-top:3rem}
+:root{color-scheme:dark;--bg:#0b1220;--p:#111d2d;--fg:#e7eff8;--muted:#adbed4;--line:#2d4058;--acc:#79dfcc;--link:#91cbff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:940px;margin:auto;padding:18px clamp(13px,3vw,28px) 30px}a{color:var(--link);text-underline-offset:.17em}a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px}h1,h2,h3{line-height:1.27;margin:0 0 .38em;overflow-wrap:anywhere}h1{font-size:clamp(25px,4vw,37px)}h2{font-size:22px}h3{font-size:16px}p,ol,ul{margin:.3em 0 .65em}ol,ul{padding-left:1.4em}li{margin:.2em 0}header{padding:4px 0 12px}section{border-top:1px solid var(--line);padding:13px 0 6px}h2{scroll-margin-top:4rem}.tag{font:700 12px/1.45 ui-monospace,monospace;color:var(--acc);letter-spacing:.06em}.meta,small,figcaption{color:var(--muted);font-size:14px}figure,details,.note{margin:.65em 0;padding:9px 12px;background:var(--p);border-left:2px solid var(--acc)}summary{cursor:pointer;font-weight:700;color:var(--link)}code{color:#a8e6d8;overflow-wrap:anywhere}.flows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.flows>div{min-width:0}.flows ol{margin:0}.stats{display:grid;grid-template-columns:minmax(6.3rem,auto) minmax(0,1fr);gap:7px 10px;align-items:center;margin-bottom:5px}.track{height:15px;background:#24354b;border-radius:2px}.bar{height:100%;border-radius:2px;background:var(--acc)}.tcp{background:#8ecbff}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}@media(max-width:600px){.flows{grid-template-columns:minmax(0,1fr)}.flows>div+div{border-top:1px solid var(--line);padding-top:7px}}@media(max-width:480px){body{font-size:15px}figure,details,.note{padding:7px 9px}th,td{padding:5px 3px}}
+table caption{text-align:left;color:var(--muted);margin:.3em 0}table{margin:.45em 0 .8em}</style><link rel="stylesheet" href="../assets/inline-paper-figures.css"><script defer src="../assets/inline-paper-figures.js"></script><!-- rdma-nav:v2 --><link rel="stylesheet" href="../assets/archive-nav.css?v=1"><script src="../assets/archive-nav.js?v=2" defer></script></head><body><a class="rdma-skip" href="#rdma-main">跳到正文</a><div class="rdma-shell"><aside class="rdma-rail" data-root="../" data-current="2026-12-18/">
+<details class="rdma-nav-menu" open><summary class="rdma-nav-toggle">目录与往期</summary><div class="rdma-nav-wrap">
+<a class="rdma-home" href="../index.html">RDMA DAILY / 归档</a>
+<nav class="rdma-local" aria-label="本篇目录"><p class="rdma-nav-title">本篇目录</p><ul><li><a href="#rdma-section-1">先记住这两个动作</a></li><li><a href="#rdma-section-2">读图：网卡在搬字节，谁来决定何时复用？</a></li><li><a href="#rdma-section-3">用一次 96 KiB 读拆开所有权</a></li><li><a href="#rdma-section-4">尺寸怎么定：给你一张能拿去做压测的账本</a></li><li><a href="#rdma-section-5">练习（不用网卡）</a></li><li><a href="#rdma-section-6">阅读资料</a></li></ul></nav>
+<nav aria-label="历期与研究专题"><p class="rdma-nav-title">跨期导航</p><div class="rdma-shelf"></div>
+<ul><li><a href="../index.html#course">全部经典课 →</a></li><li><a href="../index.html#daily">全部早期日报 →</a></li><li><a href="../index.html#report">研究专题 →</a></li></ul></nav>
+</div></details></aside><div class="rdma-content"><main id="rdma-main"><section id="第-26-课rdma-缓冲池什么时候能还什么时候能注销"
+class="level1">
+<h1>第 26 课｜RDMA 缓冲池：什么时候能还，什么时候能注销？</h1>
+<p><strong>经典回顾 · 约 25 分钟</strong>｜Anuj Kalia、David G.
+Andersen（Carnegie Mellon University），Michael Kaminsky（Intel
+Labs）。《Design Guidelines for High Performance RDMA Systems》，USENIX
+ATC，2016 年 6 月 22–24 日，丹佛。</p>
+<p>拿一次 96 KiB
+存储读练三件事：按并发定池、识别真正的归还时刻、为超时后的旧缓冲区保留隔离空间。</p>
+<section id="先记住这两个动作" class="level2">
+<h2 id="rdma-section-1">先记住这两个动作</h2>
+<p><strong>归还缓冲区</strong>：槽不再被请求、应用或传输占用，仍留在已注册的内存里，下次可立即借。<strong>注销内存区域（deregister
+MR）</strong>：先把整块内存退出分配器，确保块中的所有槽都已归还，同时结束关联的网卡访问权限，再注销并按实现释放内存。归还与注销不是一回事。</p>
+</section>
+<section id="读图网卡在搬字节谁来决定何时复用" class="level2">
+<h2 id="rdma-section-2">读图：网卡在搬字节，谁来决定何时复用？</h2>
+<p>读 Kalia 等 ATC ’16 论文 §2.2（印刷页 438–439）中的 verbs，随后读
+§5.3.1（印刷页 447）与 Figure 12（印刷页 445 / PDF 第 10 页）。跳过 PCIe
+事务字节推导。横轴是每个操作的载荷字节数，纵轴是百万次操作每秒，两个面板的刻度不同。对照入站
+READ 曲线与 InfiniBand 带宽上限：作者报告 Connect-IB 在约 64 B 就触及其
+112 Gb/s 链路边界，ConnectX-3 则约 256 B 才触及其 56 Gb/s
+边界。短请求首先受网卡每秒能处理多少个操作限制；更大请求后受字节带宽限制。<strong>图没有测内存注册成本，也没有给出你的池应当多大。</strong>
+它说明规格、并发与吞吐量要分开量，不能只按网络带宽或平均请求尺寸选池。</p>
+<figure class="paper-excerpt"><img src="references/kalia-fig12.webp" alt="Kalia 等 Figure 12：三代网卡入站 READ 与 UC WRITE 的操作速率及 READ 链路上限" width="1392" height="330"><figcaption><div class="paper-excerpt-analysis">先比较红线与黑色虚线接近的位置：左边 Connect-IB 约 64 B 即触及带宽线，中间 ConnectX-3 接近 256 B 才到这个区间。左右纵轴量程不同。这里测的是已提交的 verbs，不是注册/注销时延。</div><a href="https://www.usenix.org/system/files/conference/atc16/atc16_paper-kalia.pdf#page=10">论文原图 Figure 12</a> · 仅引用用于讲解这一项实验的面板，未转载 PDF。</figcaption></figure>
+
+</section>
+<section id="用一次-96-kib-读拆开所有权" class="level2">
+<h2 id="rdma-section-3">用一次 96 KiB 读拆开所有权</h2>
+<ol type="1">
+<li><strong>借用。</strong> 应用借用一个 128 KiB
+已注册槽，记录本次请求和槽的代数，提交前以后端为准填写实际长度 96
+KiB。注册内存区域（MR）使网卡可访问这段内存；直接访问时还需区分本地键与对端持有的远端键（rkey）。</li>
+<li><strong>搬运。</strong> 若客户端发起单边 RDMA
+READ，客户端网卡把远端字节放入本地槽；成功完成证明该 WR
+的本地目标数据就绪，不等于应用已消费。若是 NFS READ 的 Write
+chunk，客户端先描述目标，服务器发起 RDMA WRITE，再按协议返回
+Reply。客户端等待协议承诺，不能等待一条自己未提交的 WRITE 的本地发送
+CQE。对应 <a
+href="https://www.rfc-editor.org/rfc/rfc8267.html#section-4.2">RFC 8267
+§4.2</a> 与 <a
+href="https://www.rfc-editor.org/rfc/rfc8166.html#section-4.4.1">RFC
+8166 §4.4.1</a>。</li>
+<li><strong>归还。</strong>
+等本地传输、协议允许的对端访问以及应用消费都结束，才把槽重新借给下一项请求。发送操作可释放本地发送源，不代表对端已经读完该应用请求，更不代表已复制或持久化。也不是任何一条完成通知都覆盖整个池。</li>
+<li><strong>退休。</strong>
+从分配器摘掉空闲整块，禁止分配新槽；按传输约定收回可访问它的授权、等完必要的失效/排空，再注销。单个
+QP 的清理不覆盖其他能访问同一 MR 的 QP。Linux <a
+href="https://github.com/torvalds/linux/blob/v6.12/net/sunrpc/xprtrdma/frwr_ops.c">xprtrdma
+FRWR 实现</a> 可作对照：每个 RPC 的 MR
+失效和断连后的排空是不同步骤；这不是所有 NFS 实现都没有池，也不是所有
+RDMA 池都按 RPC 注册。</li>
+</ol>
+<p><strong>停一下：</strong> 请求在 30 ms
+超时，应用切到磁盘读。能把原槽直接交给下一笔吗？不能。超时只表示等待者离开。原槽先隔离；等旧操作正常收尾，或传输按其保证排空并在需要时撤销远端键，再回收。有资格回收才回池；要退整块才注销。失去这些证据时，把隔离量算进硬上限并限流，而不是靠定时器猜网卡已停。</p>
+</section>
+<section id="尺寸怎么定给你一张能拿去做压测的账本" class="level2">
+<h2 id="rdma-section-4">尺寸怎么定：给你一张能拿去做压测的账本</h2>
+<p>设上限按<strong>两端分别</strong>算，各尺寸按高峰同时借用数量计数，包含后台读写和预取；同一个槽不要在多个计数重复。示例：4
+KiB×128＝0.5 MiB，128 KiB×64＝8 MiB，1 MiB×8＝8 MiB，共 16.5 MiB
+活跃容量。如果每类独占 2 MiB 注册块，分别向上取整后是 2＋8＋8＝18
+MiB。这还没计额外故障隔离额度及进程其他直接内存。96 KiB 放进 128 KiB
+槽，余 32
+KiB；超大或极少见尺寸可拆成多次操作，代价是更多请求与完成，而不是无限增设冷桶。</p>
+<ul>
+<li><strong>启动</strong>：预热多见桶的少量槽，留需求读取保底。</li>
+<li><strong>运行</strong>：分别观测每桶同时持有量和借用等待
+P99，另看预取、隔离、注册速率和直接内存；用真实大小分布和突发做
+A/B。池满优先限流或走明确定义的回退，而不是从别的操作手里抢槽。</li>
+<li><strong>回收</strong>：设低水位、空闲时长及每轮回收预算，避免刚释放就重新注册；不要因为一个槽空闲就注销还有活槽的整块。</li>
+</ul>
+</section>
+<section id="练习不用网卡" class="level2">
+<h2 id="rdma-section-5">练习（不用网卡）</h2>
+<p>用纸画三个槽：A 网卡已完成但应用还持有；B 请求超时且未排空；C
+正常完成并被应用消费。哪一个可重新借出？假如三槽共用一个 MR
+能注销吗？</p>
+<details><summary>展开参考答案</summary>
+
+<p>只有 C 可再借。A 等应用归还，B
+等传输明确收尾，整块还要确认相关远端访问授权已停止。下一课：如何在压测中区分池太小、预取抢占及完成处理不及时。</p>
+</details>
+
+</section>
+<section id="阅读资料" class="level2">
+<h2 id="rdma-section-6">阅读资料</h2>
+<ul>
+<li><a
+href="https://www.usenix.org/conference/atc16/technical-sessions/presentation/kalia">USENIX
+正式论文、报告与幻灯</a> · <a
+href="https://github.com/efficient/rdma_bench">作者的基准代码</a>。</li>
+<li>论文提供网卡/载荷数据；96 KiB
+与池的尺寸、故障隔离是工程示例，不是论文测量。</li>
+</ul>
+<p><a href="../2026-12-17/">上一课：eRPC 的包额度与缓冲区</a> · <a
+href="../">课程归档</a></p>
+</section>
+</section>
+<nav class="rdma-pager" aria-label="跨期阅读"><a class="rdma-prev" href="../2026-12-17/index.html"><small>← 上一期 · 2026-12-17</small>第 25 课｜包发完了，为什么请求还在占地方？</a><a href="../index.html"><small>全部内容</small>返回归档</a></nav></main></div></div></body></html>
