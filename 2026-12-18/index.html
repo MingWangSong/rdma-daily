@@ -44,7 +44,7 @@ READ，客户端网卡把远端字节放入本地槽；成功完成证明该 WR
 chunk，客户端先描述目标，服务器发起 RDMA WRITE，再按协议返回
 Reply。客户端等待协议承诺，不能等待一条自己未提交的 WRITE 的本地发送
 CQE。对应 <a
-href="https://www.rfc-editor.org/rfc/rfc8267.html#section-4.2">RFC 8267
+href="https://www.rfc-editor.org/rfc/rfc8267.html#section-6.4.1">RFC 8267
 §4.2</a> 与 <a
 href="https://www.rfc-editor.org/rfc/rfc8166.html#section-4.4.1">RFC
 8166 §4.4.1</a>。</li>

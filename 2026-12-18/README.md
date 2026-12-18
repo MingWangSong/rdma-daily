@@ -14,7 +14,7 @@
 
 ## 用一次 96 KiB 读拆开所有权
 1. **借用。** 应用借用一个 128 KiB 已注册槽，记录本次请求和槽的代数，提交前以后端为准填写实际长度 96 KiB。注册内存区域（MR）使网卡可访问这段内存；直接访问时还需区分本地键与对端持有的远端键（rkey）。
-2. **搬运。** 若客户端发起单边 RDMA READ，客户端网卡把远端字节放入本地槽；成功完成证明该 WR 的本地目标数据就绪，不等于应用已消费。若是 NFS READ 的 Write chunk，客户端先描述目标，服务器发起 RDMA WRITE，再按协议返回 Reply。客户端等待协议承诺，不能等待一条自己未提交的 WRITE 的本地发送 CQE。对应 [RFC 8267 §4.2](https://www.rfc-editor.org/rfc/rfc8267.html#section-4.2) 与 [RFC 8166 §4.4.1](https://www.rfc-editor.org/rfc/rfc8166.html#section-4.4.1)。
+2. **搬运。** 若客户端发起单边 RDMA READ，客户端网卡把远端字节放入本地槽；成功完成证明该 WR 的本地目标数据就绪，不等于应用已消费。若是 NFS READ 的 Write chunk，客户端先描述目标，服务器发起 RDMA WRITE，再按协议返回 Reply。客户端等待协议承诺，不能等待一条自己未提交的 WRITE 的本地发送 CQE。对应 [RFC 8267 §6.4.1](https://www.rfc-editor.org/rfc/rfc8267.html#section-6.4.1) 与 [RFC 8166 §4.4.1](https://www.rfc-editor.org/rfc/rfc8166.html#section-4.4.1)。
 3. **归还。** 等本地传输、协议允许的对端访问以及应用消费都结束，才把槽重新借给下一项请求。发送操作可释放本地发送源，不代表对端已经读完该应用请求，更不代表已复制或持久化。也不是任何一条完成通知都覆盖整个池。
 4. **退休。** 从分配器摘掉空闲整块，禁止分配新槽；按传输约定收回可访问它的授权、等完必要的失效/排空，再注销。单个 QP 的清理不覆盖其他能访问同一 MR 的 QP。Linux [xprtrdma FRWR 实现](https://github.com/torvalds/linux/blob/v6.12/net/sunrpc/xprtrdma/frwr_ops.c) 可作对照：每个 RPC 的 MR 失效和断连后的排空是不同步骤；这不是所有 NFS 实现都没有池，也不是所有 RDMA 池都按 RPC 注册。
 
