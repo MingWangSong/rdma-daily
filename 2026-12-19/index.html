@@ -1,0 +1,108 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第 27 课｜RDMA 缓冲槽满了：该扩池，还是先查谁没归还？</title><style>figure img{max-width:100%;height:auto}section[id]{scroll-margin-top:3rem}
+:root{color-scheme:dark;--bg:#0b1220;--p:#111d2d;--fg:#e7eff8;--muted:#adbed4;--line:#2d4058;--acc:#79dfcc;--link:#91cbff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:940px;margin:auto;padding:18px clamp(13px,3vw,28px) 30px}a{color:var(--link);text-underline-offset:.17em}a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px}h1,h2,h3{line-height:1.27;margin:0 0 .38em;overflow-wrap:anywhere}h1{font-size:clamp(25px,4vw,37px)}h2{font-size:22px}h3{font-size:16px}p,ol,ul{margin:.3em 0 .65em}ol,ul{padding-left:1.4em}li{margin:.2em 0}header{padding:4px 0 12px}section{border-top:1px solid var(--line);padding:13px 0 6px}h2{scroll-margin-top:4rem}.tag{font:700 12px/1.45 ui-monospace,monospace;color:var(--acc);letter-spacing:.06em}.meta,small,figcaption{color:var(--muted);font-size:14px}figure,details,.note{margin:.65em 0;padding:9px 12px;background:var(--p);border-left:2px solid var(--acc)}summary{cursor:pointer;font-weight:700;color:var(--link)}code{color:#a8e6d8;overflow-wrap:anywhere}.flows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.flows>div{min-width:0}.flows ol{margin:0}.stats{display:grid;grid-template-columns:minmax(6.3rem,auto) minmax(0,1fr);gap:7px 10px;align-items:center;margin-bottom:5px}.track{height:15px;background:#24354b;border-radius:2px}.bar{height:100%;border-radius:2px;background:var(--acc)}.tcp{background:#8ecbff}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}@media(max-width:600px){.flows{grid-template-columns:minmax(0,1fr)}.flows>div+div{border-top:1px solid var(--line);padding-top:7px}}@media(max-width:480px){body{font-size:15px}figure,details,.note{padding:7px 9px}th,td{padding:5px 3px}}
+table caption{text-align:left;color:var(--muted);margin:.3em 0}table{margin:.45em 0 .8em}</style><link rel="stylesheet" href="../assets/inline-paper-figures.css"><script defer src="../assets/inline-paper-figures.js"></script><!-- rdma-nav:v2 --><link rel="stylesheet" href="../assets/archive-nav.css?v=1"><script src="../assets/archive-nav.js?v=2" defer></script></head><body><a class="rdma-skip" href="#rdma-main">跳到正文</a><div class="rdma-shell"><aside class="rdma-rail" data-root="../" data-current="2026-12-19/">
+<details class="rdma-nav-menu" open><summary class="rdma-nav-toggle">目录与往期</summary><div class="rdma-nav-wrap">
+<a class="rdma-home" href="../index.html">RDMA DAILY / 归档</a>
+<nav class="rdma-local" aria-label="本篇目录"><p class="rdma-nav-title">本篇目录</p><ul><li><a href="#rdma-section-1">1｜从队列的年龄开始，不从容量开始</a></li><li><a href="#rdma-section-2">2｜读原图：先问做完多少，再问最慢那批等多久</a></li><li><a href="#rdma-section-3">3｜把排队拆成五段</a></li><li><a href="#rdma-section-4">4｜做三个单变量对照，不靠盲目加内存</a></li><li><a href="#rdma-section-5">5｜不用网卡的练习</a></li><li><a href="#rdma-section-6">资料</a></li></ul></nav>
+<nav aria-label="历期与研究专题"><p class="rdma-nav-title">跨期导航</p><div class="rdma-shelf"></div>
+<ul><li><a href="../index.html#course">全部经典课 →</a></li><li><a href="../index.html#daily">全部早期日报 →</a></li><li><a href="../index.html#report">研究专题 →</a></li></ul></nav>
+</div></details></aside><div class="rdma-content"><main id="rdma-main"><section id="第-27-课rdma-缓冲槽满了该扩池还是先查谁没归还"
+class="level1">
+<h1>第 27 课｜RDMA 缓冲槽满了：该扩池，还是先查谁没归还？</h1>
+<p><strong>经典回顾 · 约 25 分钟</strong>｜Amy Ousterhout、Joshua
+Fried、Jonathan Behrens、Adam Belay、Hari Balakrishnan（MIT
+CSAIL）。《Shenango》，USENIX NSDI ’19，2019 年 2 月 26–28
+日，波士顿。</p>
+<p>今天用一次 4 KiB
+缓存读，学会判断三种表象一样的问题：需求真的超过池容量、预取把池占满、或完成通知迟迟没被处理。先读论文，再把它的排队思路迁移到
+RDMA；两者不是同一条数据路径。</p>
+<section id="1从队列的年龄开始不从容量开始" class="level2">
+<h2 id="rdma-section-1">1｜从队列的年龄开始，不从容量开始</h2>
+<p>读 §4 的头两段和 §4.1.1，最后读 §7.2 与 Figure 5（印刷页 371，PDF 第
+12 页）。先跳过选核策略和锁微基准。Shenango 的 IOKernel
+运行在专用核，轮询网卡接收队列，把包放入应用核共享的队列；应用核再处理请求。它约每
+5 µs
+检查一次入站包与可运行线程：同一项连续两轮仍排着，才尝试多分一个核。实现上比较当前读指针和上一轮写指针，不必给每项打时间戳。需求突然增大时可更快分配核；不用时交给后台工作。</p>
+<p><strong>停一下想想：</strong> 两个队列都显示 64 条消息。第一个每 5 µs
+都在换新请求，第二个头部的请求 500 µs
+没动。该先查哪个？快照长度相同，第二个的等待年龄和出队速度更值得查。</p>
+</section>
+<section id="2读原图先问做完多少再问最慢那批等多久" class="level2">
+<h2 id="rdma-section-2">2｜读原图：先问做完多少，再问最慢那批等多久</h2>
+<figure class="paper-excerpt"><img src="references/shenango-fig5.webp" width="690" height="424" alt="Shenango Figure 5：绿线为 Shenango、紫虚线为 Arachne；上为 P99.9 微秒、下为吞吐量百万请求每秒"><figcaption><div class="paper-excerpt-analysis">看左半边反复升载时紫虚线的尖峰，再看右半边绿线吞吐阶梯上升而尾延迟未随之跃升。上下共享时间轴；不要把实验后半段只有绿线的高负载拿来算两套系统同负载的倍数。</div><a href="https://www.usenix.org/system/files/nsdi19-ousterhout.pdf#page=12">Figure 5 · USENIX 正式版</a>。仅摘录用于读图的这一幅。MIT 作者接受稿有 CC BY-NC-SA 4.0 标注，本次未能取得该版本文件，未以出版版替代备份。</figcaption></figure>
+
+<p>§7.2 用 TCP 请求，每次模拟 1 µs 工作。基线 10
+万请求/秒，突然提升一秒再降回去；空闲核跑批处理，因此总 CPU 利用率保持
+100%。上图纵轴是每 10 ms 窗口中的 P99.9（最慢约千分之一边界，单位
+µs），下图纵轴是每秒完成请求百万数；先找负载跳变点，再沿同一时间对齐上下图。Arachne
+最终能接住最高约 100 万请求/秒的实验负载，但增加足够核可能超过 500
+ms，尾延迟达毫秒；Shenango 的曲线即使从 10 万跳到 500
+万请求/秒，论文报告 P99.9 仍低于 125
+µs。不是等吞吐最终追上才算达标，也不是把两条线当作同峰值负载下的倍数实验。<strong>这里测的是
+TCP 调度突发，不是 RDMA 完成队列、不测注册，也不给你的系统任何 µs
+保证。</strong></p>
+</section>
+<section id="3把排队拆成五段" class="level2">
+<h2 id="rdma-section-3">3｜把排队拆成五段</h2>
+<p>场景：缓存读请求已决定发单边 RDMA
+READ。客户端借槽并提交工作请求，网卡把数据放进槽并生成完成项；CPU
+取走完成项、执行回调；应用消费后才归还。远端内存权限与失败排空仍按上一课单独验证。</p>
+<ul>
+<li><strong>请求→借到槽</strong>：找每桶等待、失败数、活跃槽和注册块。注册量包含空闲槽，不能当成占用量。</li>
+<li><strong>借到槽→提交</strong>：辨别软件队列、申请大块或注册耗时。</li>
+<li><strong>提交→取到
+CQE（完成项）</strong>：包含设备/网络和软件轮询间隔。普通应用时间戳不知道
+CQE
+究竟何时由网卡生成；没有硬件时间戳时，用轮询最大间隔、每轮处理数或连续满预算、固定负载下单独调整
+poller 做间接对照，别把整段写成网卡慢。</li>
+<li><strong>取到
+CQE→回调结束</strong>：同步大拷贝、锁竞争或长回调可能拖累同一个
+poller。</li>
+<li><strong>回调结束→归还</strong>：上层还拿着槽，或对端授权未结束；不要把应用引用、故障隔离和未完成的
+WR 混成一类。超时不等于可回收。</li>
+</ul>
+</section>
+<section id="4做三个单变量对照不靠盲目加内存" class="level2">
+<h2 id="rdma-section-4">4｜做三个单变量对照，不靠盲目加内存</h2>
+<p><strong>A：容量不足。</strong> 固定预取和
+poller，逐级提高需求并发。若目标桶满、借用等待上升，CQE
+到归还却平稳，且立即归还也赶不上突发，再小幅加该桶或限并发。增加全池不一定帮到缺槽的小桶。</p>
+<p><strong>B：预取争抢。</strong> 固定应用负载、池和
+poller，只调低预取额度。若需求读等待显著降，同时预取持有量下降，说明存在争抢；再看预取命中、回源量、吞吐是否恶化。留需求保底通常比全关更稳。</p>
+<p><strong>C：完成进展不足。</strong>
+固定池和预取，只改变轮询调度（例如隔离
+poller，或缩短一次回调）。若轮询长间隔/满批下降，借用等待和回源也降，原来可能是槽迟迟不还；加池只是让旧任务多占一会儿。若网络时间和应用持有时间没有独立证据，结论保持为“进展对照支持”，不要归因到
+NIC。</p>
+<p>建议同一对象、块大小、冷/热缓存和同一并发上沿重复至少数轮；用相同坐标画
+10 ms 或更适合你周期的短窗（样本少可合并或报分位不稳定）。同时记录
+P99、吞吐、单桶等待、预取在途、归还计数与回源，避免用总平均掩盖突发。</p>
+</section>
+<section id="5不用网卡的练习" class="level2">
+<h2 id="rdma-section-5">5｜不用网卡的练习</h2>
+<p>同一个 128 槽的桶突然借不到：128 槽中 96
+个是预取，关闭一半并不改善；轮询最大间隔由 8 µs 拉长到 300
+µs，应用消费仍快。下一步最省力的对照是什么？</p>
+<details><summary>展开参考答案</summary>
+
+<p>固定池与预取，把 poller 从重回调或共享 CPU
+干扰中隔开，再对齐借用等待、轮询间隔与完成后的归还。如果改善，优先定位进展瓶颈；若不改善，回查在途传输和被隔离槽。这不意味着
+96
+个预取槽不重要，只是当前最有区分力的证据落在进展。下一课：从完成处理推到多个租户共享的
+I/O 排队和公平性。</p>
+</details>
+
+</section>
+<section id="资料" class="level2">
+<h2 id="rdma-section-6">资料</h2>
+<ul>
+<li><a
+href="https://www.usenix.org/conference/nsdi19/presentation/ousterhout">USENIX
+正式论文、讲座、幻灯</a> · <a
+href="https://hdl.handle.net/1721.1/131018">MIT 作者接受稿</a> · <a
+href="https://github.com/shenango/shenango">作者代码</a>。</li>
+<li><a href="../2026-12-18/">上一课：缓冲池归还与注销</a> · <a
+href="../">课程归档</a>。</li>
+</ul>
+</section>
+</section>
+<nav class="rdma-pager" aria-label="跨期阅读"><a class="rdma-prev" href="../2026-12-18/index.html"><small>← 上一期 · 2026-12-18</small>第 26 课｜RDMA 缓冲池：什么时候能还，什么时候能注销？</a><a href="../index.html"><small>全部内容</small>返回归档</a></nav></main></div></div></body></html>
