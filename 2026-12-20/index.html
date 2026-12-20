@@ -1,0 +1,120 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第 28 课｜给在线读保底，不让预取吃满：读懂 mClock</title><style>figure img{max-width:100%;height:auto}section[id]{scroll-margin-top:3rem}
+:root{color-scheme:dark;--bg:#0b1220;--p:#111d2d;--fg:#e7eff8;--muted:#adbed4;--line:#2d4058;--acc:#79dfcc;--link:#91cbff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:940px;margin:auto;padding:18px clamp(13px,3vw,28px) 30px}a{color:var(--link);text-underline-offset:.17em}a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px}h1,h2,h3{line-height:1.27;margin:0 0 .38em;overflow-wrap:anywhere}h1{font-size:clamp(25px,4vw,37px)}h2{font-size:22px}h3{font-size:16px}p,ol,ul{margin:.3em 0 .65em}ol,ul{padding-left:1.4em}li{margin:.2em 0}header{padding:4px 0 12px}section{border-top:1px solid var(--line);padding:13px 0 6px}h2{scroll-margin-top:4rem}.tag{font:700 12px/1.45 ui-monospace,monospace;color:var(--acc);letter-spacing:.06em}.meta,small,figcaption{color:var(--muted);font-size:14px}figure,details,.note{margin:.65em 0;padding:9px 12px;background:var(--p);border-left:2px solid var(--acc)}summary{cursor:pointer;font-weight:700;color:var(--link)}code{color:#a8e6d8;overflow-wrap:anywhere}.flows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.flows>div{min-width:0}.flows ol{margin:0}.stats{display:grid;grid-template-columns:minmax(6.3rem,auto) minmax(0,1fr);gap:7px 10px;align-items:center;margin-bottom:5px}.track{height:15px;background:#24354b;border-radius:2px}.bar{height:100%;border-radius:2px;background:var(--acc)}.tcp{background:#8ecbff}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}@media(max-width:600px){.flows{grid-template-columns:minmax(0,1fr)}.flows>div+div{border-top:1px solid var(--line);padding-top:7px}}@media(max-width:480px){body{font-size:15px}figure,details,.note{padding:7px 9px}th,td{padding:5px 3px}}
+table caption{text-align:left;color:var(--muted);margin:.3em 0}table{margin:.45em 0 .8em}</style><link rel="stylesheet" href="../assets/inline-paper-figures.css"><script defer src="../assets/inline-paper-figures.js"></script><!-- rdma-nav:v2 --><link rel="stylesheet" href="../assets/archive-nav.css?v=1"><script src="../assets/archive-nav.js?v=2" defer></script></head><body><a class="rdma-skip" href="#rdma-main">跳到正文</a><div class="rdma-shell"><aside class="rdma-rail" data-root="../" data-current="2026-12-20/">
+<details class="rdma-nav-menu" open><summary class="rdma-nav-toggle">目录与往期</summary><div class="rdma-nav-wrap">
+<a class="rdma-home" href="../index.html">RDMA DAILY / 归档</a>
+<nav class="rdma-local" aria-label="本篇目录"><p class="rdma-nav-title">本篇目录</p><ul><li><a href="#rdma-section-1">01｜先想一个存储问题（5 分钟）</a></li><li><a href="#rdma-section-2">02｜mClock 怎样选下一笔 I/O（7 分钟）</a></li><li><a href="#rdma-section-3">03｜只读一项实验：同样按权重，结果为什么不同？（7 分钟）</a></li><li><a href="#rdma-section-4">04｜迁移到 RDMA：对哪个资源设规则？（5 分钟）</a></li><li><a href="#rdma-section-5">05｜动手题（无需网卡）</a></li></ul></nav>
+<nav aria-label="历期与研究专题"><p class="rdma-nav-title">跨期导航</p><div class="rdma-shelf"></div>
+<ul><li><a href="../index.html#course">全部经典课 →</a></li><li><a href="../index.html#daily">全部早期日报 →</a></li><li><a href="../index.html#report">研究专题 →</a></li></ul></nav>
+</div></details></aside><div class="rdma-content"><main id="rdma-main"><section id="第-28-课给在线读保底不让预取吃满读懂-mclock"
+class="level1">
+<h1>第 28 课｜给在线读保底，不让预取吃满：读懂 mClock</h1>
+<p><strong>经典回顾 · OSDI ’10 · 约 24 分钟</strong></p>
+<p>今天学会分清三件事：<strong>保底</strong>回答“至少给多少服务”，<strong>上限</strong>回答“最多允许占多少”，<strong>权重</strong>回答“有余量时怎么分”。昨天的
+Shenango 讲的是发现队列积压后，怎样及时给应用更多
+CPU；今天把问题换成：<strong>后端已经满了，下一个空出来的位置该给谁？</strong></p>
+<p>Ajay Gulati（VMware）、Arif Merchant（HP Labs）、Peter J.
+Varman（Rice University），发表于 2010 年 10 月的 OSDI。本文只带读 <a
+href="https://www.usenix.org/legacy/events/osdi10/tech/full_papers/Gulati.pdf">USENIX
+论文</a> 的 §3、§4.1.3 与 Figure 7；<a
+href="https://www.usenix.org/conference/osdi10/mclock-handling-throughput-variability-hypervisor-io-scheduling">会议页与报告资料</a>。</p>
+<section id="01先想一个存储问题5-分钟" class="level2">
+<h2 id="rdma-section-1">01｜先想一个存储问题（5 分钟）</h2>
+<p>一个缓存 Worker 同时处理在线 4 KiB
+读和后台预取。预取早来一批，先占满了可提交的槽位；后来一条在线请求就算排在软件队列首位，也要等已有操作完成。有两个问题：</p>
+<ul>
+<li><strong>谁接下来可以提交？</strong>
+这是调度策略，按请求实际竞争的资源来做。</li>
+<li><strong>已经提交的操作占了多少位置？</strong>
+这是准入和在途预算。调度器无法倒回队列，把已经发出去的请求撤走。</li>
+</ul>
+<blockquote>
+<p>停一下：假设在线和预取的权重都是
+1，在线独占时能跑得很快。预取进来后，在线还能得到一个写死的最低 IOPS
+吗？</p>
+</blockquote>
+<p>不能仅从权重推出。权重只能表达相对份额；后端总服务速率下降时，同一份额对应的
+IOPS 也会下降。IOPS 是每秒完成的 I/O
+次数，不等于每秒搬动的字节，也不等于最大在途数。</p>
+</section>
+<section id="02mclock-怎样选下一笔-io7-分钟" class="level2">
+<h2 id="rdma-section-2">02｜mClock 怎样选下一笔 I/O（7 分钟）</h2>
+<p>读 §3（PDF 第 5–6 页）和 Algorithm
+1。先理解三个标签回答的不同问题，再看公式。标签是调度用的时间或顺序标记，不是硬件完成时间。</p>
+<ol type="1">
+<li><strong>Reservation（保底，R）</strong>：对有积压、已到保底服务时点的队列，先挑
+R 最早的。这不是给每个租户预留一个永远空着的物理位置。</li>
+<li><strong>Limit（上限，L）</strong>：没有到期的保底时，在还没有触到上限的队列中挑候选。即使后台队列很长，也不能靠一直抢先提交突破限额。</li>
+<li><strong>Weight（权重，P）</strong>：在上述候选中，取有效 P
+最小的。权重越大，P
+的递增步长越小，在分配余量时通常越常被选到。权重是分余量的规则，不是总量比例的保证。</li>
+</ol>
+<p>谁做什么？虚拟机提交
+I/O，<strong>宿主机调度器</strong>选择哪条请求先进入共享存储，后端执行数据
+I/O，完成再返回宿主机和虚拟机。mClock
+调整的是提交顺序和速率，不代替设备搬字节，也不改变写入持久化语义。保底依赖真有请求、容量足够和可行配置；如果后端只有
+600 IOPS，两条各要 400 IOPS 的保底不能同时兑现。</p>
+</section>
+<section id="03只读一项实验同样按权重结果为什么不同7-分钟"
+class="level2">
+<h2 id="rdma-section-3">03｜只读一项实验：同样按权重，结果为什么不同？（7 分钟）</h2>
+<p>读 §4.1.3、Table 3，再看 Figure 7（PDF 第 10 页，论文集印刷页
+446）。四个 Windows VM 用 Iometer 各保持 32 个未完成
+I/O；请求大小、读写和随机比例各不相同，因此这是<strong>混合负载</strong>，不是四个完全一样的队列。比较只做权重分配的
+SFQ(D) 和有保底、上限、权重的 mClock。横轴是时间（秒），纵轴是每个 VM 的
+IOPS。</p>
+<figure class="paper-excerpt"><img src="references/mclock-figure7.webp" width="1184" height="430" alt="原文 Figure 7：横轴为秒，纵轴为每个 VM 的平均 IOPS；左为 SFQ(D)，右为 mClock，右图虚线标出 VM2 的 700 上限与 VM4 的 250 保底"><figcaption><div class="paper-excerpt-analysis">左、右两图用同样的坐标。看右图 700 与 250 IOPS 两条横线，再回到左图找相同 VM 的曲线。线上的标记与图例对应，不要只看最上面的曲线。</div><a href="https://www.usenix.org/legacy/events/osdi10/tech/full_papers/Gulati.pdf#page=10">Figure 7 · USENIX 正式版</a>。仅引用支持本节比较的图面；未核实可公开再分发整篇 PDF 的许可，未镜像。</figcaption></figure>
+
+<ul>
+<li><strong>先找 VM2</strong>：Table 3 给它上限 700 IOPS。在只有两个 VM
+活跃的阶段，看右图 VM2 被压在约 700 IOPS。这是在检查上限，不能用它来论证
+VM2 的吞吐变快了。</li>
+<li><strong>再找最后加入的 VM4</strong>：它要保底 250 IOPS。左图 SFQ(D)
+约 190，右图 mClock 约 250。问题不是“哪个 VM
+更公平”，而是哪种规则能在这个负载下满足一个明确的最低需求。</li>
+<li><strong>最后对照 VM1 与 VM3</strong>：权重 2:1，文中报告 VM1
+获得约两倍 IOPS。先满足约束，再谈这对队列的权重关系；不能据此断言每个 VM
+的总 IOPS 都严格按权重拆分。</li>
+</ul>
+<p>这张图给的是特定共享阵列和多 VM 负载下的吞吐，不是 RDMA 带宽、在线读
+P99 或任意存储的保底证明。尤其 4 KiB
+请求与大块请求即便操作次数相同，也可能消耗不同的带宽、占用时间和注册内存。</p>
+</section>
+<section id="04迁移到-rdma对哪个资源设规则5-分钟" class="level2">
+<h2 id="rdma-section-4">04｜迁移到 RDMA：对哪个资源设规则？（5 分钟）</h2>
+<p>把 mClock 当作设计思路，不是照搬参数。客户端提交请求；Worker
+在<strong>借 buffer 和发起设备操作之前</strong>按类别选择；NIC/DMA
+执行传输；软件轮询完成并确认应用已不再持有时，再归还
+buffer。若等待发生在完成处理或归还阶段，单改提交规则可能没用。</p>
+<ul>
+<li>在线与预取抢的是同一批
+buffer？先看<strong>每类在途字节和槽位</strong>。为预取设借用上限，可以减小它已经占住的份额；对不同请求尺寸，不只看
+IOPS。</li>
+<li>在线排队但 buffer
+常有空闲？看<strong>从提交到完成、完成到归还</strong>两段，区分设备繁忙与轮询不及时。不要把预取限速误当成修复进度线程。</li>
+<li>A/B
+验证只改预取准入上限，固定在线请求序列、初始缓存、设备和整体池大小；比较在线
+P99、预取吞吐、各类在途字节及等待阶段。若在线好转但预取吞吐下降，把这当作观察到的取舍，不是放大总吞吐的证据。</li>
+</ul>
+</section>
+<section id="05动手题无需网卡" class="level2">
+<h2 id="rdma-section-5">05｜动手题（无需网卡）</h2>
+<p>假设某一秒后端能服务 900 个等成本请求，两类一直有积压。在线保底
+300，后台最多
+350。只要求不违反约束、能用多少就用多少。<strong>如果后台正好得到
+350，在线应得到多少？如果后端降到 250，在线还能保底 300
+吗？</strong></p>
+<details><summary>展开参考答案</summary>
+
+<p>第一问是 550，不是 300：保底不是上限。第二问不能，总容量只有
+250；可以优先，把最多 250 分给在线，但不能凭调度补出
+50。若线上请求和后台请求不等成本，这道题的 900
+次/秒也不能照搬为固定容量。再想一步：如果后台已占满所有槽位，软件里把在线优先级抬高，仍得等一个槽位先归还。</p>
+</details>
+
+<p><strong>下一课</strong>：区分按操作数与按成本调度。我们会沿一次 4 KiB
+与一次 1 MiB I/O
+的路径，比较按请求、按字节与按占用时间计账何时各自合理。</p>
+</section>
+</section>
+<nav class="rdma-pager" aria-label="跨期阅读"><a class="rdma-prev" href="../2026-12-19/index.html"><small>← 上一期 · 2026-12-19</small>第 27 课｜RDMA 缓冲槽满了：该扩池，还是先查谁没归还？</a><a href="../index.html"><small>全部内容</small>返回归档</a></nav></main></div></div></body></html>
