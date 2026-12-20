@@ -1,0 +1,106 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第 29 课｜4 KiB 和 1 MiB 都算一次：到底该按什么限流？</title><style>figure img{max-width:100%;height:auto}section[id]{scroll-margin-top:3rem}
+:root{color-scheme:dark;--bg:#0b1220;--p:#111d2d;--fg:#e7eff8;--muted:#adbed4;--line:#2d4058;--acc:#79dfcc;--link:#91cbff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:940px;margin:auto;padding:18px clamp(13px,3vw,28px) 30px}a{color:var(--link);text-underline-offset:.17em}a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px}h1,h2,h3{line-height:1.27;margin:0 0 .38em;overflow-wrap:anywhere}h1{font-size:clamp(25px,4vw,37px)}h2{font-size:22px}h3{font-size:16px}p,ol,ul{margin:.3em 0 .65em}ol,ul{padding-left:1.4em}li{margin:.2em 0}header{padding:4px 0 12px}section{border-top:1px solid var(--line);padding:13px 0 6px}h2{scroll-margin-top:4rem}.tag{font:700 12px/1.45 ui-monospace,monospace;color:var(--acc);letter-spacing:.06em}.meta,small,figcaption{color:var(--muted);font-size:14px}figure,details,.note{margin:.65em 0;padding:9px 12px;background:var(--p);border-left:2px solid var(--acc)}summary{cursor:pointer;font-weight:700;color:var(--link)}code{color:#a8e6d8;overflow-wrap:anywhere}.flows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.flows>div{min-width:0}.flows ol{margin:0}.stats{display:grid;grid-template-columns:minmax(6.3rem,auto) minmax(0,1fr);gap:7px 10px;align-items:center;margin-bottom:5px}.track{height:15px;background:#24354b;border-radius:2px}.bar{height:100%;border-radius:2px;background:var(--acc)}.tcp{background:#8ecbff}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}@media(max-width:600px){.flows{grid-template-columns:minmax(0,1fr)}.flows>div+div{border-top:1px solid var(--line);padding-top:7px}}@media(max-width:480px){body{font-size:15px}figure,details,.note{padding:7px 9px}th,td{padding:5px 3px}}
+table caption{text-align:left;color:var(--muted);margin:.3em 0}table{margin:.45em 0 .8em}</style><link rel="stylesheet" href="../assets/inline-paper-figures.css"><script defer src="../assets/inline-paper-figures.js"></script><!-- rdma-nav:v2 --><link rel="stylesheet" href="../assets/archive-nav.css?v=1"><script src="../assets/archive-nav.js?v=2" defer></script></head><body><a class="rdma-skip" href="#rdma-main">跳到正文</a><div class="rdma-shell"><aside class="rdma-rail" data-root="../" data-current="2026-12-21/">
+<details class="rdma-nav-menu" open><summary class="rdma-nav-toggle">目录与往期</summary><div class="rdma-nav-wrap">
+<a class="rdma-home" href="../index.html">RDMA DAILY / 归档</a>
+<nav class="rdma-local" aria-label="本篇目录"><p class="rdma-nav-title">本篇目录</p><ul><li><a href="#rdma-section-1">01｜同一个读请求，到不同地方长什么样？（5 分钟）</a></li><li><a href="#rdma-section-2">02｜IOFlow 在哪里决定、在哪里执行？（7 分钟）</a></li><li><a href="#rdma-section-3">03｜读图：小请求和大请求，瓶颈可以换地方（7 分钟）</a></li><li><a href="#rdma-section-4">04｜放回 RDMA 存储：给三种资源分别记账（5 分钟）</a></li><li><a href="#rdma-section-5">05｜动手题（无需网卡）</a></li></ul></nav>
+<nav aria-label="历期与研究专题"><p class="rdma-nav-title">跨期导航</p><div class="rdma-shelf"></div>
+<ul><li><a href="../index.html#course">全部经典课 →</a></li><li><a href="../index.html#daily">全部早期日报 →</a></li><li><a href="../index.html#report">研究专题 →</a></li></ul></nav>
+</div></details></aside><div class="rdma-content"><main id="rdma-main"><section id="第-29-课4-kib-和-1-mib-都算一次到底该按什么限流"
+class="level1">
+<h1>第 29 课｜4 KiB 和 1 MiB 都算一次：到底该按什么限流？</h1>
+<p><strong>经典回顾 · SOSP ’13 · 约 24 分钟</strong></p>
+<p>上一课的 mClock 解决了“下一个位置给谁”。这一课的 IOFlow
+追问：<strong>给一次 I/O，需要扣多少预算？</strong>
+学完你能沿一次读请求找出该计费的位置，并解释为什么按请求数、按字节数、按资源占用时间，各有各的用途。</p>
+<p>《IOFlow: A Software-Defined Storage Architecture》，2013 年 11 月
+3–6 日，SOSP，Farmington。Eno Thereska、Hitesh Ballani、Greg
+O’Shea、Thomas Karagiannis、Antony Rowstron、Richard Black、Timothy
+Zhu（Microsoft Research），Tom Talpey（Microsoft）。<a
+href="https://www.microsoft.com/en-us/research/wp-content/uploads/2013/11/ioflow-sosp13.pdf">原文
+PDF</a> · <a href="https://doi.org/10.1145/2517349.2522723">会议论文
+DOI</a>。</p>
+<section id="01同一个读请求到不同地方长什么样5-分钟" class="level2">
+<h2 id="rdma-section-1">01｜同一个读请求，到不同地方长什么样？（5 分钟）</h2>
+<p>假设在线请求每次读 4 KiB，预取每次读 1
+MiB。客户端各发一次，两条读命令都很短，但响应大小相差 <strong>256
+倍</strong>。限流器若按读命令的报文大小扣费，就漏掉了回来时真正要搬的字节。</p>
+<ul>
+<li><strong>按操作数</strong>：两笔都算 1。适合 I/O
+大小近似、主要受每次操作的固定开销限制；单用它不能保护带宽。</li>
+<li><strong>按数据字节</strong>：两笔是 4 KiB 和 1
+MiB。适合限制同一段链路的带宽；单用它可能放行太多小请求，把 CPU
+或完成队列压满。</li>
+<li><strong>按资源占用</strong>：如果保护一个共享缓冲池，看每类同时持有的槽位或字节；若想解释长期压力，可再累计“字节
+× 持有时间”。它不是请求大小，也不是等待队列的总时延。</li>
+</ul>
+<blockquote>
+<p>停一下：一个 1 MiB
+缓冲已经完成网卡传输，但应用仍在用，能把额度还回去吗？如果预算保护的是网络在途量，传输完成可结束这段记账；如果保护的是缓冲池，必须等真正归还。先说清你保护的是什么。</p>
+</blockquote>
+</section>
+<section id="02ioflow-在哪里决定在哪里执行7-分钟" class="level2">
+<h2 id="rdma-section-2">02｜IOFlow 在哪里决定、在哪里执行？（7 分钟）</h2>
+<p>先读 §3.2 的队列属性和 token
+bucket（令牌桶：按速率补余额，发请求时扣费），再读 §3.3 的
+discovery（测定设备与链路能力）；最后快速扫 §5 的 SMBc / SMBs
+实现。可跳过路由策略和流创建开销。</p>
+<ol type="1">
+<li><strong>应用发起</strong>：VM 读虚拟磁盘，宿主机的 SMB
+客户端路径（SMBc）看到读操作及大小。读请求本身小，但队列扣费考虑了操作成本，不只数请求头。</li>
+<li><strong>控制面设规则，数据面执行</strong>：控制器测设备容量与成本，按队列下发令牌速率和扣费规则；宿主机或存储端拦截层把请求分类、排队、在有预算时放行。控制器不逐笔批准，也不搬数据。</li>
+<li><strong>后端真正执行</strong>：存储端 SMBs
+接到请求，后端从内存或设备取得数据，通过 SMB Direct
+返回。完成应以应用收到结果的语义为准；队列放行不是 I/O
+完成。若换成写，传输完成也不是持久化。</li>
+</ol>
+<p>论文按操作类型和大小估算成本；这不是一个永远正确的换算系数。设备、读写比例、局部性和并行度变了，同样的请求可能变贵。并行设备上也不能简单把每请求的墙钟延迟相加，当作设备被独占的时间：它夹着排队和并发。</p>
+</section>
+<section id="03读图小请求和大请求瓶颈可以换地方7-分钟" class="level2">
+<h2 id="rdma-section-3">03｜读图：小请求和大请求，瓶颈可以换地方（7 分钟）</h2>
+<p>只看 §6.2.1 和 Figure 10(a)（PDF 第 12 页，印刷页 193）。论文用
+Iometer 在 10 台宿主机上跑 120 个 VM，随机读写各半；SMBc
+做限速，数据经过 SMBc 和 SMBs；本面板后端为
+RAM。基线是未改造的存储栈，不是“都做同一隔离策略但实现不同”。</p>
+<figure class="paper-excerpt"><img src="references/ioflow-figure10a.webp" width="851" height="576" alt="IOFlow Figure 10(a)，RAM 后端；横轴 I/O 大小 KB，纵轴吞吐 MB/s，每组为 Original 与 IOFlow；误差线为五次运行的最小和最大"><figcaption><div class="paper-excerpt-analysis">只截 RAM 面板。先比较同一大小的灰柱，再横向观察从 16 到 32 KB 的变化：不同大小、不同瓶颈下，不要用一条固定 IOPS 规则概括。</div><a href="https://www.microsoft.com/en-us/research/wp-content/uploads/2013/11/ioflow-sosp13.pdf#page=12">Figure 10(a) · Thereska 等，SOSP ’13</a>。单面板用于读图评论；论文首页许可针对个人或课堂使用，未明确涵盖公开仓库整篇分发，本课只链接 PDF。</figcaption></figure>
+
+<ul>
+<li>先沿横轴选 4、16、32
+KB的柱组。<strong>看同一大小的两根柱</strong>才是在比较可编程队列开销；看不同大小的柱是在换工作负载。纵轴是总吞吐
+MB/s，不是 IOPS，误差线是五次运行的最小/最大，不是置信区间。</li>
+<li>作者报告 RAM 实验中，小到 16 KB 受服务端 CPU 限制，更大的 I/O
+转为网络限制；RAM 组平均吞吐的最坏降幅是
+<strong>14%</strong>。这是这套原型的开销，不是给限流选型的通用阈值。</li>
+<li>图中最大请求只到 64 KB；前面的 1 MiB
+只是教学例子。图不证明某种记账必然优于另一种，也不支持推导你的 RDMA 读
+P99。</li>
+</ul>
+</section>
+<section id="04放回-rdma-存储给三种资源分别记账5-分钟" class="level2">
+<h2 id="rdma-section-4">04｜放回 RDMA 存储：给三种资源分别记账（5 分钟）</h2>
+<p>先把数据路径拆开：<strong>应用请求 → Worker 排队 → 借缓冲 → NIC
+或存储提交 → 完成 → 真正归还</strong>。如果一个 4 KiB 用户读触发 4 MiB
+后端读，请求计数是 1，用户响应是 4 KiB，而回源带宽预算得看实际取回的 4
+MiB。热命中可能没有回源，但仍消耗 CPU、网络和缓冲。</p>
+<p>我会先为共享资源分三个简单计量：每类提交速率（次/s）、真正经过受限链路的字节（B/s）、每类在途池占用（槽位或字节，直到归还）。只有测到这几项仍解释不了干扰，再按
+I/O
+类型与大小标定成本。用同样的客户端请求和设备，同时报告排队、提交到完成和完成到归还；否则单看总体吞吐很容易把慢轮询当作设备变慢。</p>
+</section>
+<section id="05动手题无需网卡" class="level2">
+<h2 id="rdma-section-5">05｜动手题（无需网卡）</h2>
+<p>A 每秒发 2,000 个 4 KiB 全部热命中的读；B 每秒发 100 个 1 MiB
+每次都回源的读。哪个操作更多、哪个对回源限流影响大？如果 B 停止提交后 A
+仍每秒 2,000 个，但归还变慢，你先查哪段？</p>
+<details><summary>展开参考答案</summary>
+
+<p>A 的操作数是 B 的 20 倍，交付约 7.81 MiB/s；B 交付并回源 100
+MiB/s（假设没有读放大、重试），A 对回源预算为零。B 停了而 A
+归还变慢，先分开测“提交→完成”和“完成→归还”：后段变长时优先查轮询、回调或生命周期，不能靠再收紧
+B
+的回源带宽解释。若目标是保护缓存池，还要看每类在途字节是否接近上限。</p>
+</details>
+
+<p><strong>下一课</strong>：沿冷读、热读与后台加载，练习把“用户读到的字节”“真回源的字节”“最终被用到的缓存字节”分开测。</p>
+</section>
+</section>
+<nav class="rdma-pager" aria-label="跨期阅读"><a class="rdma-prev" href="../2026-12-20/index.html"><small>← 上一期 · 2026-12-20</small>第 28 课｜给在线读保底，不让预取吃满：读懂 mClock</a><a href="../index.html"><small>全部内容</small>返回归档</a></nav></main></div></div></body></html>
