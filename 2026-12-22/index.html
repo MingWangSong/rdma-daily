@@ -1,0 +1,141 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第30课｜预读多少才不浪费？用 AMP 读懂共享缓存</title><style>figure img{max-width:100%;height:auto}section[id]{scroll-margin-top:3rem}
+:root{color-scheme:dark;--bg:#0b1220;--p:#111d2d;--fg:#e7eff8;--muted:#adbed4;--line:#2d4058;--acc:#79dfcc;--link:#91cbff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:940px;margin:auto;padding:18px clamp(13px,3vw,28px) 30px}a{color:var(--link);text-underline-offset:.17em}a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px}h1,h2,h3{line-height:1.27;margin:0 0 .38em;overflow-wrap:anywhere}h1{font-size:clamp(25px,4vw,37px)}h2{font-size:22px}h3{font-size:16px}p,ol,ul{margin:.3em 0 .65em}ol,ul{padding-left:1.4em}li{margin:.2em 0}header{padding:4px 0 12px}section{border-top:1px solid var(--line);padding:13px 0 6px}h2{scroll-margin-top:4rem}.tag{font:700 12px/1.45 ui-monospace,monospace;color:var(--acc);letter-spacing:.06em}.meta,small,figcaption{color:var(--muted);font-size:14px}figure,details,.note{margin:.65em 0;padding:9px 12px;background:var(--p);border-left:2px solid var(--acc)}summary{cursor:pointer;font-weight:700;color:var(--link)}code{color:#a8e6d8;overflow-wrap:anywhere}.flows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.flows>div{min-width:0}.flows ol{margin:0}.stats{display:grid;grid-template-columns:minmax(6.3rem,auto) minmax(0,1fr);gap:7px 10px;align-items:center;margin-bottom:5px}.track{height:15px;background:#24354b;border-radius:2px}.bar{height:100%;border-radius:2px;background:var(--acc)}.tcp{background:#8ecbff}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}@media(max-width:600px){.flows{grid-template-columns:minmax(0,1fr)}.flows>div+div{border-top:1px solid var(--line);padding-top:7px}}@media(max-width:480px){body{font-size:15px}figure,details,.note{padding:7px 9px}th,td{padding:5px 3px}}
+table caption{text-align:left;color:var(--muted);margin:.3em 0}table{margin:.45em 0 .8em}</style><link rel="stylesheet" href="../assets/inline-paper-figures.css"><script defer src="../assets/inline-paper-figures.js"></script><!-- rdma-nav:v2 --><link rel="stylesheet" href="../assets/archive-nav.css?v=1"><script src="../assets/archive-nav.js?v=2" defer></script></head><body><a class="rdma-skip" href="#rdma-main">跳到正文</a><div class="rdma-shell"><aside class="rdma-rail" data-root="../" data-current="2026-12-22/">
+<details class="rdma-nav-menu" open><summary class="rdma-nav-toggle">目录与往期</summary><div class="rdma-nav-wrap">
+<a class="rdma-home" href="../index.html">RDMA DAILY / 归档</a>
+<nav class="rdma-local" aria-label="本篇目录"><p class="rdma-nav-title">本篇目录</p><ul><li><a href="#rdma-section-1">01｜先想象两条流抢同一份缓存</a></li><li><a href="#rdma-section-2">02｜按这个顺序读（5 + 8 + 12 分钟）</a></li><li><a href="#rdma-section-3">03｜跟一次读，看谁决定多搬哪些字节</a></li><li><a href="#rdma-section-4">04｜只看一项实验：100 条流如何分缓存</a></li><li><a href="#rdma-section-5">05｜工程取舍：接远端存储，先拆成三本账</a></li><li><a href="#rdma-section-6">06｜练习：还有一批在缓存里，怎么算？</a></li></ul></nav>
+<nav aria-label="历期与研究专题"><p class="rdma-nav-title">跨期导航</p><div class="rdma-shelf"></div>
+<ul><li><a href="../index.html#course">全部经典课 →</a></li><li><a href="../index.html#daily">全部早期日报 →</a></li><li><a href="../index.html#report">研究专题 →</a></li></ul></nav>
+</div></details></aside><div class="rdma-content"><main id="rdma-main"><section id="第30课预读多少才不浪费用-amp-读懂共享缓存" class="level1">
+<h1>第30课：预读多少才不浪费？用 AMP 读懂共享缓存</h1>
+<p><strong>经典论文导读 · 2026-12-22 · 约 25 分钟</strong></p>
+<p>只学一件事：<strong>预读批次发得大，不等于读得快。</strong>
+当多条顺序流共享缓存，先量一量那些提前取回的页，有多少活到了应用真正读它的时刻。</p>
+<p>论文：<em>AMP: Adaptive Multi-stream Prefetching in a Shared
+Cache</em>。Binny S. Gill、Luis Angel D. Bathen，IBM Almaden Research
+Center。FAST ’07 正式会议论文，2007 年 2 月 13–16 日，美国 San
+Jose，会议录 pp.185–198。<a
+href="https://www.usenix.org/conference/fast-07/amp-adaptive-multi-stream-prefetching-shared-cache">USENIX
+论文页</a> · <a
+href="https://www.usenix.org/techsessionssummary/fast-07-technical-sessions">会议日程</a>。</p>
+<section id="01先想象两条流抢同一份缓存" class="level2">
+<h2 id="rdma-section-1">01｜先想象两条流抢同一份缓存</h2>
+<p>两个训练进程分别顺序读各自的文件。存储 Worker 给每条流提前取 8
+页，但共享缓存只有 12
+页。第二条流的新页挤进来时，第一条流还没读到的页可能已被逐出。之后第一条流真要读，Worker
+又得取一次。<strong>这不是没做预读，而是预读做了两次搬运的功。</strong></p>
+<ul>
+<li><strong>预读浪费（prefetch
+wastage）</strong>：预读页在首次被应用访问前就被逐出。</li>
+<li><strong>缓存污染（cache
+pollution）</strong>：预读页挤走了更有用的页。即使某个预读页后来被读到，它之前挤走别人的代价也不会消失。</li>
+</ul>
+<p><strong>停一下：</strong> 若每条流都能稳定读完自己的文件，把预读从 8
+页调到 32
+页一定更好吗？先问“能不能及时取到”，再问“取到后能不能留住”。这是两个条件。</p>
+</section>
+<section id="02按这个顺序读5--8--12-分钟" class="level2">
+<h2 id="rdma-section-2">02｜按这个顺序读（5 + 8 + 12 分钟）</h2>
+<ol type="1">
+<li><strong>5 分钟｜§III-B，Fig. 1，PDF 第 3 页（印刷 p.187）。</strong>
+只认两个量：一次取多少页（(p)），还剩多少未消费页时启动下一批（(g)）。先跳过定理。</li>
+<li><strong>8 分钟｜§IV，PDF 第 6–7 页（p.190–191）。</strong> 看 AMP
+如何在命中触发点时继续取页，以及怎样把页是否及时消费的反馈用于调节。先不追
+Fig. 3–4 的每行伪代码。</li>
+<li><strong>12 分钟｜§VI-B，Fig. 8，PDF 第 10–11
+页（p.194–195）。</strong>
+固定一个缓存容量，先看右图，再回到左图看同一位置。<a
+href="https://www.usenix.org/legacy/event/fast07/tech/full_papers/gill/gill_html/node31.html">直接读
+Fig. 8 的论文小节</a></li>
+</ol>
+</section>
+<section id="03跟一次读看谁决定多搬哪些字节" class="level2">
+<h2 id="rdma-section-3">03｜跟一次读，看谁决定多搬哪些字节</h2>
+<ol type="1">
+<li><strong>应用提出需求。</strong>
+应用读到一个偏移，只对请求的范围有消费需求。缓存层识别连续访问，把它当成一条顺序流。第
+29 课的限额问“本轮可花多少资源”，这里问“值得提前给谁花”。</li>
+<li><strong>缓存层决定批量与时机。</strong> (p)
+控制一次请求附带或独立取回多少页；(g)
+控制提前开始的距离。有了命中也能触发下一批（asynchronous），不必等到下次
+miss 才开始。这里的“异步”是触发策略，不等于某种线程 API。</li>
+<li><strong>后端设备搬数据。</strong> 在论文里是 SCSI
+磁盘；迁移到远程缓存，数据也可能由网卡送入内存。哪条流可预读、何时触发，仍由缓存软件决定。传输完成只表示页已到，不表示应用已读过。</li>
+<li><strong>访问和逐出给出反馈。</strong>
+提前得太晚会等数据；过量提前占缓存，可能还没用就被逐出。AMP
+按流适配两个量，不把所有流的批次永久设成一个值。论文针对共享 LRU
+缓存中的顺序流分析；不要把其优化目标等同于对象存储的费用或任意负载下的
+P99。</li>
+</ol>
+</section>
+<section id="04只看一项实验100-条流如何分缓存" class="level2">
+<h2 id="rdma-section-4">04｜只看一项实验：100 条流如何分缓存</h2>
+<figure class="paper-excerpt"><img src="references/amp-fig8.png" width="1469" height="580" alt="AMP 图 8：横轴共享缓存大小，左图为读 IOPS，右图为未访问即逐出的页比例，保留两面板及图例"><figcaption><div class="paper-excerpt-analysis">先看同一个缓存容量，再比较两组结果：较大的批次可能挤走尚未读到的页，也可能在有足够缓存时提高吞吐。</div><a href="https://www.usenix.org/legacy/event/fast07/tech/full_papers/gill/gill.pdf#page=10">Gill、Bathen，FAST ’07，Fig. 8，PDF 第 10 页</a>。仅为读图评论引用必要面板，不镜像整篇论文。</figcaption></figure>
+
+<p><strong>固定条件。</strong> 100 条并发顺序流、5 块 SCSI 磁盘、每次读
+8 KB，两次请求间的思考时间为 10 ms。改变共享缓存容量。横轴是以 <strong>4
+KB 页</strong>计的缓存大小，左图纵轴为两分钟平均读
+IOPS，右图为未访问即逐出的页数除以全部已逐出页数。</p>
+<p><strong>读图顺序。</strong>
+先在右图看缓存较小时较激进的固定策略为什么会浪费，再看左图：小缓存时
+<code>FS8</code> 优于更大的固定批次；缓存变大后 <code>FS64</code>
+更有优势。作者报告 AMP 的右图指标始终低于
+<strong>0.1%</strong>。这个百分比的母数是<strong>逐出的页</strong>，不是预读页总量，也不包括仍在缓存里等着被读的页。</p>
+<p><strong>不能推出什么。</strong> 两分钟平均吞吐不是 P99；图里没有
+RDMA、NVMe 或 S3。也不能把右图的 0.1%
+当作网络带宽开销、回源字节比例或成本节省。</p>
+</section>
+<section id="05工程取舍接远端存储先拆成三本账" class="level2">
+<h2 id="rdma-section-5">05｜工程取舍：接远端存储，先拆成三本账</h2>
+<table>
+<thead>
+<tr class="header">
+<th>账本</th>
+<th>计什么</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>应用</td>
+<td>实际交付且正确的响应字节</td>
+</tr>
+<tr class="even">
+<td>后端</td>
+<td>实际取回的字节，含后台预读和重试；区分 S3 回源与远端缓存搬运</td>
+</tr>
+<tr class="odd">
+<td>缓存</td>
+<td>预读页首次被使用、未用先逐出、仍在缓存三个状态；必要时按流记录</td>
+</tr>
+</tbody>
+</table>
+<p><strong>三个数不能互相替代。</strong> 远端缓存的 RDMA 字节可以涨而 S3
+字节不涨；回源可能重试或整页填充，而应用只读页里一个范围。验证时保持相同客户端请求、缓存冷热和数据版本，独立比较小批量与大批量，先看需求延迟，再看各本账。</p>
+</section>
+<section id="06练习还有一批在缓存里怎么算" class="level2">
+<h2 id="rdma-section-6">06｜练习：还有一批在缓存里，怎么算？</h2>
+<p>一次实验读完成并取回 12 个等大小的预读页：5 页被应用读过，3
+页没被读就逐出，4 页还留在缓存；在已经用过的 5 页中有 2
+页已经逐出。按论文 Fig. 8 的口径是多少？能不能说有 7/12
+的预读白搬了？</p>
+<details><summary>展开参考答案</summary>
+<p>样本中逐出的页有 3 + 2 = 5 张，其中 3 张未被访问，所以按该口径是 <strong>3/5 = 60%</strong>。还在等消费的 4 页不能一律当浪费；此时只有 3/12 已确定未用就被逐出。应用字节和回源字节还要单独数。若用同一页标识跨重试去重，应说明这是“唯一页”口径，不是设备流量。</p>
+</details>
+
+<p><strong>下一课：</strong>
+把“已用／未用／还未知”的账本加上时间维度，比较什么情况下应该读后保留，什么情况下读完就让位给别人。</p>
+<section id="资料" class="level3">
+<h3>资料</h3>
+<p><a
+href="https://www.usenix.org/legacy/event/fast07/tech/full_papers/gill/gill.pdf">论文正式版
+PDF</a> · <a
+href="https://www.usenix.org/legacy/event/fast07/tech/full_papers/gill/gill_html/">USENIX
+HTML 全文</a> · <a
+href="https://www.usenix.org/legacy/event/fast07/tech/full_papers/gill/gill_html/node31.html">Fig.
+8 与
+§VI-B</a>。本期核对摘要、§III-B、§IV、§VI-B，未确认全文公开再分发许可或作者维护的公开源码，未备份整篇
+PDF。</p>
+</section>
+</section>
+</section>
+<nav class="rdma-pager" aria-label="跨期阅读"><a class="rdma-prev" href="../2026-12-21/index.html"><small>← 上一期 · 2026-12-21</small>第 29 课｜4 KiB 和 1 MiB 都算一次：到底该按什么限流？</a><a href="../index.html"><small>全部内容</small>返回归档</a></nav></main></div></div></body></html>
