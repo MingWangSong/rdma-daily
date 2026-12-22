@@ -1,0 +1,132 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第31课｜用 ARC 读懂扫描与缓存淘汰</title><style>figure img{max-width:100%;height:auto}section[id]{scroll-margin-top:3rem}
+:root{color-scheme:dark;--bg:#0b1220;--p:#111d2d;--fg:#e7eff8;--muted:#adbed4;--line:#2d4058;--acc:#79dfcc;--link:#91cbff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:940px;margin:auto;padding:18px clamp(13px,3vw,28px) 30px}a{color:var(--link);text-underline-offset:.17em}a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px}h1,h2,h3{line-height:1.27;margin:0 0 .38em;overflow-wrap:anywhere}h1{font-size:clamp(25px,4vw,37px)}h2{font-size:22px}h3{font-size:16px}p,ol,ul{margin:.3em 0 .65em}ol,ul{padding-left:1.4em}li{margin:.2em 0}header{padding:4px 0 12px}section{border-top:1px solid var(--line);padding:13px 0 6px}h2{scroll-margin-top:4rem}.tag{font:700 12px/1.45 ui-monospace,monospace;color:var(--acc);letter-spacing:.06em}.meta,small,figcaption{color:var(--muted);font-size:14px}figure,details,.note{margin:.65em 0;padding:9px 12px;background:var(--p);border-left:2px solid var(--acc)}summary{cursor:pointer;font-weight:700;color:var(--link)}code{color:#a8e6d8;overflow-wrap:anywhere}.flows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.flows>div{min-width:0}.flows ol{margin:0}.stats{display:grid;grid-template-columns:minmax(6.3rem,auto) minmax(0,1fr);gap:7px 10px;align-items:center;margin-bottom:5px}.track{height:15px;background:#24354b;border-radius:2px}.bar{height:100%;border-radius:2px;background:var(--acc)}.tcp{background:#8ecbff}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}@media(max-width:600px){.flows{grid-template-columns:minmax(0,1fr)}.flows>div+div{border-top:1px solid var(--line);padding-top:7px}}@media(max-width:480px){body{font-size:15px}figure,details,.note{padding:7px 9px}th,td{padding:5px 3px}}
+table caption{text-align:left;color:var(--muted);margin:.3em 0}table{margin:.45em 0 .8em}</style><link rel="stylesheet" href="../assets/inline-paper-figures.css"><script defer src="../assets/inline-paper-figures.js"></script><!-- rdma-nav:v2 --><link rel="stylesheet" href="../assets/archive-nav.css?v=1"><script src="../assets/archive-nav.js?v=2" defer></script></head><body><a class="rdma-skip" href="#rdma-main">跳到正文</a><div class="rdma-shell"><aside class="rdma-rail" data-root="../" data-current="2026-12-23/">
+<details class="rdma-nav-menu" open><summary class="rdma-nav-toggle">目录与往期</summary><div class="rdma-nav-wrap">
+<a class="rdma-home" href="../index.html">RDMA DAILY / 归档</a>
+<nav class="rdma-local" aria-label="本篇目录"><p class="rdma-nav-title">本篇目录</p><ul><li><a href="#rdma-section-1">先看一个 Worker</a></li><li><a href="#rdma-section-2">怎么读论文（8 分钟）</a></li><li><a href="#rdma-section-3">ARC 怎么知道上次赶错了人？</a></li><li><a href="#rdma-section-4">看 Figure 7：滑动的是预算，不是命中率</a></li><li><a href="#rdma-section-5">放回存储工程：先量「谁被挤走」</a></li><li><a href="#rdma-section-6">练习（不用网卡）</a></li><li><a href="#rdma-section-7">原文与下一课</a></li></ul></nav>
+<nav aria-label="历期与研究专题"><p class="rdma-nav-title">跨期导航</p><div class="rdma-shelf"></div>
+<ul><li><a href="../index.html#course">全部经典课 →</a></li><li><a href="../index.html#daily">全部早期日报 →</a></li><li><a href="../index.html#report">研究专题 →</a></li></ul></nav>
+</div></details></aside><div class="rdma-content"><main id="rdma-main"><section id="rdma-经典论文导读-31arc扫描一遍的数据要给它多少缓存"
+class="level1">
+<h1>RDMA 经典论文导读 31｜ARC：扫描一遍的数据，要给它多少缓存？</h1>
+<p><strong>约 25 分钟 · FAST ’03 经典回顾 ·
+先分清「搬进来」和「留下来」</strong></p>
+<p>上节 AMP
+问：要不要提前把下一页读回来？这节问：一个读请求已经到了、页也读到了，满缓存里该淘汰谁？即使完全关掉预读，顺序扫描仍可能挤走热点。ARC
+的关键不是能识别每一条扫描，而是<strong>记住最近赶走的是谁，再用后来回访的记录纠正淘汰方向</strong>。</p>
+<section id="先看一个-worker" class="level2">
+<h2 id="rdma-section-1">先看一个 Worker</h2>
+<p>假设模型加载器反复读两个热点页
+A、B，后台任务顺序读长对象，每页只访问一次。用三个等大的槽位演示：A、B
+刚被用过，随后 C、D、E 连续进来。LRU（最近最少使用）只看上次使用时间，到
+E 时热点都可以被赶走；下一次 A、B
+又得回源。网络没变慢，却产生了原本不必发生的读取。</p>
+<p>数据路径：客户端发读请求 → Worker 查页索引 →
+命中就消费缓存页；未命中则从后端获取 → 满时由 Worker 的缓存策略选牺牲页
+→ 把请求结果交给客户端。RDMA 网卡负责搬运被提交的字节，<strong>不会替
+Worker
+理解重用，也不会决定留谁</strong>。这是工程类比：论文模拟等大小页，不规定
+Alluxio、NIC 或后端采用什么实现。</p>
+</section>
+<section id="怎么读论文8-分钟" class="level2">
+<h2 id="rdma-section-2">怎么读论文（8 分钟）</h2>
+<ol type="1">
+<li><strong>§IV（从 PDF 第 8 页，印刷第 121
+页）</strong>：先看四张表的含义，再看算法四种请求情形；第一遍跳过伪代码的所有边界条件。</li>
+<li><strong>§V-H · Figure 7（PDF 第 16 页，印刷第 129
+页）</strong>：看缓存预算权重怎样在一条轨迹内移动；不要把曲线当性能曲线。</li>
+<li><strong>§V-F–G · Table VIII（PDF 第 15 页，印刷第 128
+页）</strong>：用 P4 一行核对实际命中率，用 P8
+一行检验「总比固定策略好」是否成立。</li>
+</ol>
+</section>
+<section id="arc-怎么知道上次赶错了人" class="level2">
+<h2 id="rdma-section-3">ARC 怎么知道上次赶错了人？</h2>
+<table>
+<thead>
+<tr class="header">
+<th>列表</th>
+<th>记什么</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>T1</td>
+<td>仍有数据，近期访问过一次</td>
+</tr>
+<tr class="even">
+<td>T2</td>
+<td>仍有数据，有重用证据</td>
+</tr>
+<tr class="odd">
+<td>B1</td>
+<td>曾从 T1 淘汰，只保存标识，不保存页数据</td>
+</tr>
+<tr class="even">
+<td>B2</td>
+<td>曾从 T2 淘汰，只保存标识，不保存页数据</td>
+</tr>
+</tbody>
+</table>
+<p><strong>例：A 在 T1 再被访问。</strong> 这是实际命中，ARC 将 A 放入
+T2。冷页 X 首次出现则从 T1 开始。若 X 从 T1 被逐出后又来，查到 B1
+仍是数据未命中，必须重新取页；但这次回访也是反馈：给 T1
+更多目标空间（提高 p）。X 重新取入后放到
+T2，因为这已经不是它第一次被请求。若在 B2 回访，则降低
+p，给重用侧更多空间。p 只在 0 和总容量 c
+之间变化；实际占用不必时时等于目标，满缓存时才用它引导选哪侧淘汰。</p>
+<p><strong>停一下想想：</strong>
+连续访问很多从未见过、也不会回来的一次性页，单凭这串新页，p
+会一路增大吗？不会；「最近出现」不是「被赶走后又回来」。注意 ARC
+仍可能把扫描页读进 T1，也不保证每个热点都能留下。</p>
+</section>
+<section id="看-figure-7滑动的是预算不是命中率" class="level2">
+<h2 id="rdma-section-4">看 Figure 7：滑动的是预算，不是命中率</h2>
+<figure class="paper-excerpt"><img src="fig7-arc-p4.png" alt="ARC 原论文 Figure 7，横轴为请求序号，纵轴为 T1 的目标页数，P4 的目标在 0 到 32768 页间调整" width="910" height="800"><figcaption>原论文 Figure 7 的坐标图局部，Megiddo、Modha，FAST ’03，印刷页 129。保留轴、单位和 P4 标签。<a href="https://www.usenix.org/legacy/event/fast03/tech/full_papers/megiddo/megiddo.pdf#page=16">原图上下文</a>。<span class="paper-excerpt-analysis">先看 p 何时接近总容量，再看它何时落近零。它是近期列表的目标，而非命中率。</span> 仅为紧邻教学分析引用此面板，不镜像论文。</figcaption></figure>
+
+<ul>
+<li><strong>先定坐标。</strong> 横轴是请求序号，不是秒；纵轴是 T1
+<strong>目标页数</strong> p。32,768 个 512 B 页合计 16
+MiB，画的是同一个固定容量缓存。</li>
+<li><strong>再找变化。</strong> 大约第 600 万到 900 万次请求间，p
+多次靠近容量上限；之后快速回落，后半段多数时间更接近底部，夹杂上冲。高位偏近期访问，低位偏可重用页。图不能告诉你每个尖峰具体由哪类业务请求造成。</li>
+<li><strong>最后拿表核对效果。</strong> 同一个 P4、同样容量，Table VIII
+记录 LRU 5.24%、ARC 11.24%、FRC 9.11%（FRC 为事后选最优固定 p
+的对照）。ARC 比 LRU 多 <strong>6.00 个百分点</strong>。换一条 P8，ARC
+27.51%，低于离线固定值
+28.92%。所以在线反馈有用，但不是每条轨迹都赢。图也不是
+P99、带宽或现代节点 CPU 的测量。</li>
+</ul>
+</section>
+<section id="放回存储工程先量谁被挤走" class="level2">
+<h2 id="rdma-section-5">放回存储工程：先量「谁被挤走」</h2>
+<p>在同一
+Worker、同一缓存容量对比两种替换策略：用一段固定热点请求叠加一次长扫描，预读和并发保持相同，分别记录<strong>热点命中、回源字节、应用收到的字节、以及请求
+P99</strong>。不能只看全局命中率：扫描请求很多时，总命中率可能低估热点损伤；请求固定为
+4 KiB，也不代表回源每次只有 4
+KiB，实际可能整页读取。轮换运行顺序，并明确是否从冷缓存开始。论文的等大小页和命中率，不足以推出可变对象或远端分片下最优；还要考虑
+ghost 索引占内存、访问列表的锁、租户隔离和回源代价。</p>
+</section>
+<section id="练习不用网卡" class="level2">
+<h2 id="rdma-section-6">练习（不用网卡）</h2>
+<p>某次回放里，X 的数据没在缓存，但在 B1 找到它；下一条 Y 在 B2
+找到。对每条请求：它是不是命中？p
+向哪边走？如果日志只记录最终命中率，会丢掉什么？</p>
+<details><summary>展开参考答案</summary><p>X、Y 都是数据未命中，ghost 表里只有 ID。X 提高 p，Y 降低 p；并不保证刚好抵消，因为调整步长可能不同，且 p 有上下界。只记命中率会丢掉被淘汰页面来自哪一侧、是否很快又被访问，因此不能解释热点为何挤掉。可另记 B1/B2 回访数和对应用途的回源字节，再看时间序列。</p></details>
+
+</section>
+<section id="原文与下一课" class="level2">
+<h2 id="rdma-section-7">原文与下一课</h2>
+<p>Nimrod Megiddo、Dharmendra S. Modha（IBM Almaden Research
+Center），<em>ARC: A Self-Tuning, Low Overhead Replacement
+Cache</em>，第 2 届 USENIX FAST，旧金山，2003 年 3 月 31 日至 4 月 2
+日。阅读范围：§IV、§V-F–H；<a
+href="https://www.usenix.org/conference/fast-03/presentation/arc-self-tuning-low-overhead-replacement-cache">会议官方页</a>
+· <a
+href="https://www.usenix.org/legacy/event/fast03/tech/full_papers/megiddo/megiddo.pdf">正式
+PDF</a>。论文前页写明权利归作者或雇主，允许带版权声明作非商业教育/研究复制；这里保留官方链接，不把全文作为可自由公开再分发附件。不把后来的
+ARC 实现当成本文实验代码。</p>
+<p>下一课：从「淘汰后记住它」走到「第一次见到它，要不要让它进缓存」。</p>
+</section>
+</section>
+<nav class="rdma-pager" aria-label="跨期阅读"><a class="rdma-prev" href="../2026-12-22/index.html"><small>← 上一期 · 2026-12-22</small>第30课：预读多少才不浪费？用 AMP 读懂共享缓存</a><a href="../index.html"><small>全部内容</small>返回归档</a></nav></main></div></div></body></html>
