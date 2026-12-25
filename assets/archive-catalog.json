@@ -1,5 +1,12 @@
 [
   {
+    "path": "2026-12-25/",
+    "date": "2026-12-25",
+    "kind": "course",
+    "title": "RDMA 经典论文导读 33｜GreedyDual-Size：缓存要按请求数，还是按回源字节优化？",
+    "number": "33"
+  },
+  {
     "path": "2026-12-24/",
     "date": "2026-12-24",
     "kind": "course",
