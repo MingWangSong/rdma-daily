@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="540" viewBox="0 0 800 540" role="img" aria-labelledby="t d">
+<title id="t">Gutter：正常与故障读路径</title><desc id="d">主缓存正常响应时走普通路径；无响应后查询 Gutter，命中返回，未命中回源数据库并回填。</desc>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#8ecbff"/></marker>
+<marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#79dfcc"/></marker>
+<style>text{font-family:system-ui, "PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;fill:#e7eff8;text-anchor:middle;font-size:19px}.sub{font-size:16px;fill:#adbed4}.label{font-size:16px;font-weight:600}.accent{fill:#79dfcc}.warn{fill:#f5c17b}.box{fill:#182a3e;stroke:#47617d;stroke-width:1.8;rx:10}.line{stroke:#8ecbff;stroke-width:2.6;fill:none;marker-end:url(#a)}.flow{stroke:#79dfcc;stroke-width:2.6;fill:none;marker-end:url(#b)}</style></defs>
+<rect width="800" height="540" rx="14" fill="#0b1423"/>
+<rect x="20" y="188" width="335" height="326" rx="12" fill="#111d2d" stroke="#344b64"/>
+<rect x="370" y="188" width="410" height="326" rx="12" fill="#102830" stroke="#427b78"/>
+<rect class="box" x="288" y="22" width="224" height="54"/><text x="400" y="45" font-weight="700">应用 / Client</text><text class="sub" x="400" y="65">请求键 K</text>
+<path class="line" d="M400 76 V104"/>
+<rect class="box" x="288" y="104" width="224" height="62"/><text x="400" y="130" font-weight="700">主缓存</text><text class="sub" x="400" y="152">正常负责 K 的节点</text>
+<path class="line" d="M288 135 H188 V210"/>
+<text class="label" x="179" y="119">① 收到应答</text>
+<path class="flow" d="M512 135 H575 V210"/>
+<text class="label warn" x="648" y="119">② 无响应</text>
+<rect class="box" x="42" y="210" width="291" height="69"/>
+<text x="187" y="238" font-weight="700">普通读路径</text><text class="sub" x="187" y="261">不查询 Gutter</text>
+<path class="line" d="M187 279 V311"/>
+<rect class="box" x="42" y="311" width="291" height="72"/><text x="187" y="337">命中 → 返回值</text><text x="187" y="363">miss → 正常回源、回填</text>
+<text class="sub" x="187" y="452">正常 miss 不等于节点故障</text>
+<rect x="391" y="210" width="368" height="69" rx="10" fill="#193a40" stroke="#79dfcc" stroke-width="2"/><text class="accent" x="575" y="238" font-weight="700">Gutter 独立备用池</text><text class="sub" x="575" y="261">约 1% 缓存服务器</text>
+<path class="flow" d="M575 279 V302 H480 V326"/>
+<path class="flow" d="M575 279 V302 H674 V326"/>
+<text class="label accent" x="440" y="317">命中</text><text class="label warn" x="713" y="317">miss</text>
+<rect x="387" y="327" width="186" height="67" rx="10" fill="#193a40" stroke="#79dfcc"/><text x="480" y="353">返回缓存值</text><text class="sub" x="480" y="378">不查数据库</text>
+<rect class="box" x="581" y="327" width="186" height="67"/><text x="674" y="353">应用查询数据库</text><text class="sub" x="674" y="378">获取权威值</text>
+<path class="flow" d="M674 394 V420"/>
+<rect class="box" x="581" y="420" width="186" height="71"/><text x="674" y="446">返回并回填</text><text class="sub" x="674" y="471">Gutter 短期保留</text>
+<text class="sub" x="480" y="454">允许稍旧值</text><text class="sub" x="480" y="476">≠ 严格一致性</text>
+</svg>

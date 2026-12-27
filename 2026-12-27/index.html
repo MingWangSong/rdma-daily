@@ -1,0 +1,207 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第35课｜Gutter：一个缓存节点宕机，为什么会拖垮整个系统？</title><style>figure img{max-width:100%;height:auto}section[id]{scroll-margin-top:3rem}
+:root{color-scheme:dark;--bg:#0b1220;--p:#111d2d;--fg:#e7eff8;--muted:#adbed4;--line:#2d4058;--acc:#79dfcc;--link:#91cbff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:940px;margin:auto;padding:18px clamp(13px,3vw,28px) 30px}a{color:var(--link);text-underline-offset:.17em}a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px}h1,h2,h3{line-height:1.27;margin:0 0 .38em;overflow-wrap:anywhere}h1{font-size:clamp(25px,4vw,37px)}h2{font-size:22px}h3{font-size:16px}p,ol,ul{margin:.3em 0 .65em}ol,ul{padding-left:1.4em}li{margin:.2em 0}header{padding:4px 0 12px}section{border-top:1px solid var(--line);padding:13px 0 6px}h2{scroll-margin-top:4rem}.tag{font:700 12px/1.45 ui-monospace,monospace;color:var(--acc);letter-spacing:.06em}.meta,small,figcaption{color:var(--muted);font-size:14px}figure,details,.note{margin:.65em 0;padding:9px 12px;background:var(--p);border-left:2px solid var(--acc)}summary{cursor:pointer;font-weight:700;color:var(--link)}code{color:#a8e6d8;overflow-wrap:anywhere}.flows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.flows>div{min-width:0}.flows ol{margin:0}.stats{display:grid;grid-template-columns:minmax(6.3rem,auto) minmax(0,1fr);gap:7px 10px;align-items:center;margin-bottom:5px}.track{height:15px;background:#24354b;border-radius:2px}.bar{height:100%;border-radius:2px;background:var(--acc)}.tcp{background:#8ecbff}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}@media(max-width:600px){.flows{grid-template-columns:minmax(0,1fr)}.flows>div+div{border-top:1px solid var(--line);padding-top:7px}}@media(max-width:480px){body{font-size:15px}figure,details,.note{padding:7px 9px}th,td{padding:5px 3px}}
+table caption{text-align:left;color:var(--muted);margin:.3em 0}table{margin:.45em 0 .8em}</style><link rel="stylesheet" href="../assets/inline-paper-figures.css"><script defer src="../assets/inline-paper-figures.js"></script><!-- rdma-nav:v2 --><link rel="stylesheet" href="../assets/archive-nav.css?v=1"><script src="../assets/archive-nav.js?v=2" defer></script></head><body><a class="rdma-skip" href="#rdma-main">跳到正文</a><div class="rdma-shell"><aside class="rdma-rail" data-root="../" data-current="2026-12-27/">
+<details class="rdma-nav-menu" open><summary class="rdma-nav-toggle">目录与往期</summary><div class="rdma-nav-wrap">
+<a class="rdma-home" href="../index.html">RDMA DAILY / 归档</a>
+<nav class="rdma-local" aria-label="本篇目录"><p class="rdma-nav-title">本篇目录</p><ul><li><a href="#rdma-section-1">01｜先认识两种不同的失败</a></li><li><a href="#rdma-section-2">02｜Gutter：把故障流量送到独立的缓存池</a></li><li><a href="#rdma-section-3">03｜论文数据：不仅一个百分比</a></li><li><a href="#rdma-section-4">04｜对存储和 RDMA 研发来说，怎样设计备用路径？</a></li><li><a href="#rdma-section-5">05｜不用网卡，做一道练习</a></li><li><a href="#rdma-section-6">06｜阅读路线：25 分钟</a></li></ul></nav>
+<nav aria-label="历期与研究专题"><p class="rdma-nav-title">跨期导航</p><div class="rdma-shelf"></div>
+<ul><li><a href="../index.html#course">全部经典课 →</a></li><li><a href="../index.html#daily">全部早期日报 →</a></li><li><a href="../index.html#report">研究专题 →</a></li></ul></nav>
+</div></details></aside><div class="rdma-content"><main id="rdma-main"><section id="第-35-课一个缓存节点宕机为什么会拖垮整个系统"
+class="level1">
+<h1>第 35 课｜一个缓存节点宕机，为什么会拖垮整个系统？</h1>
+<p><strong>经典论文导读 · 2026-12-27 · 约 25 分钟</strong></p>
+<p><strong>Scaling Memcache at Facebook</strong> — Rajesh Nishtala、Hans
+Fugal、Steven Grimm 等（Facebook Inc.），NSDI ’13，2013 年 4 月 3–5
+日，Lombard, Illinois，pp.385–398。<a
+href="https://www.usenix.org/conference/nsdi13/technical-sessions/presentation/nishtala">正式论文与演讲</a>
+· <a
+href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf#page=5">原文
+§3.3</a></p>
+<p>今天读 §3.3 Handling Failures（PDF 第 5–6 页，印刷页
+389–390）。上一课处理同一个键的并发回填；今天处理缓存节点故障后的流量隔离。学完可以解释
+<strong>为什么故障后的普通回源或重哈希会扩大故障，Gutter
+如何让部分回源变成命中，以及为什么可用性不能取代数据版本正确性。</strong></p>
+<section id="01先认识两种不同的失败" class="level2">
+<h2 id="rdma-section-1">01｜先认识两种不同的失败</h2>
+<p>想象一个存储缓存集群，Worker A 管理对象 X 的一些热门页，Worker B
+管理其他页，后端是对象存储。客户端原来大部分读取都在 A/B
+命中，不需要向后端发请求。</p>
+<ul>
+<li><strong>正常 miss（未命中）</strong>：A
+还活着，明确告诉客户端该页不在缓存。按正常逻辑回源并填充。</li>
+<li><strong>timeout（超时）</strong>：客户端无法获得 A 的响应。它不知道
+A
+是否已接到请求、只是慢，还是已经宕机。此时大量读者可能同时走回源；如果直接发给
+B，B 又可能被突发热点拖慢。</li>
+</ul>
+<p>假设 A 刚失联，有 100
+个读请求在短时间内超时。若每个都直接向对象存储发起一次 4 MiB Range
+GET，在不合并、重试或额外读取的假设下就是 100 次请求、400
+MiB；原本这些数据可能已经缓存在
+A。恢复服务本身需要时间，拥塞却可以在恢复之前扩散。</p>
+<p>论文讨论一个很具体的危险：<strong>单个热门键甚至可能占某台缓存服务器
+20%
+的请求</strong>（举例，不是所有服务器固定比例）。将它重新映射到仍在服务的正常节点，可能把原本局部的压力传给健康节点。后端过载同样可能形成
+<strong>cascading
+failure（级联故障）</strong>：回源变慢、等待者增多、重试继续加压。</p>
+<p><strong>停一下想想：</strong> 如果 B 已经在高负载运行，直接
+rehash（重新分配键）是否真的等于找到了可用的备用容量？</p>
+</section>
+<section id="02gutter把故障流量送到独立的缓存池" class="level2">
+<h2 id="rdma-section-2">02｜Gutter：把故障流量送到独立的缓存池</h2>
+<p>Facebook 的解决方案不是预先复制所有键。它在集群内分出约 1% 的
+memcached 服务器，专门作为小故障的缓冲池，称为 Gutter。只有主缓存 get
+无响应时，才走这条备用路径。</p>
+<figure class="paper-excerpt">
+<img src="gutter-path.svg" alt="Gutter 三条路径：主缓存正常应答走正常路径；无响应后查备用池，命中直接返回，未命中查询数据库并短期回填。">
+<figcaption>机制图：依据 <a href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf#page=5">论文 §3.3（PDF 5–6 页）</a> 原创教学图。<span class="paper-excerpt-analysis">原文这一节没有 Gutter 专属图表；图中的路径是机制说明，不是实验结果。先看左侧正常应答，再沿右侧故障分支追踪数据库查询和回填。</span></figcaption>
+</figure>
+
+<p>按一个键 K 逐步理解：</p>
+<ol type="1">
+<li>应用先发 get(K) 到正常负责 K 的缓存。若收到正常响应，走正常命中或
+miss 流程，不调 Gutter。</li>
+<li>若主缓存没有响应，应用认为服务器不可用，向 Gutter
+发同一个查找。</li>
+<li>若 Gutter
+命中，应用从备用缓存取到值，<strong>不必再查询数据库</strong>。</li>
+<li>若 Gutter 也 miss，应用查询权威数据源，把结果返回，并将键值写入
+Gutter。</li>
+<li>Gutter
+里的值较快过期，从而无需专门向该池传播每一次失效通知。代价是可能稍旧；论文没有承诺固定
+TTL 数字或严格新鲜度。</li>
+</ol>
+<p>这里是应用负责作路由决定、发起数据库查询和回填；缓存服务器只按请求提供键值、保存短期结果，不是主动替应用搬回源数据。约
+1% 指服务器数量，不等于数据的预先复制率或可以应付 1%
+任意工作负载的保证。</p>
+<p>对照两种规模：单个或少数缓存服务器不能访问时使用上述池；若整个集群大面积故障，论文另有将用户请求转移到其他集群的方案。不是把整座集群的负载都塞进
+1% 的机器。</p>
+</section>
+<section id="03论文数据不仅一个百分比" class="level2">
+<h2 id="rdma-section-3">03｜论文数据：不仅一个百分比</h2>
+<p>读 <a
+href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf#page=6">§3.3
+后半段，PDF 第 6
+页</a>。作者列出来自实际运行的三种观察。没有在此给出完整原始请求数、测试硬件、确切
+TTL 和延迟分布；它们不是三个受控 RDMA 实验。</p>
+<table>
+<thead>
+<tr class="header">
+<th>论文报告的量</th>
+<th>分母 / 场景</th>
+<th>可以说明什么</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>客户端可见失败率降低 99%</td>
+<td>使用机制与原失败率相比的相对下降</td>
+<td>失败被隔离后，用户看到的错误减少</td>
+</tr>
+<tr class="even">
+<td>每天约 10–25% 的失败转化为命中</td>
+<td>原本失败的请求（每日观察）</td>
+<td>部分故障请求可从备用池取得结果</td>
+</tr>
+<tr class="odd">
+<td>单台主缓存完全失败后，4 分钟内 Gutter 命中率通常超过 35%，常接近
+50%</td>
+<td>该故障期间 Gutter 请求</td>
+<td>随备用池填充，重复查找逐渐受益</td>
+</tr>
+</tbody>
+</table>
+<p>三项都来自同一段原文，但统计口径不同。不要把“99%
+失败率下降”理解为“减少 99% 数据库流量”；不要用 35%
+计算整个系统缓存命中率，也不能凭这些数字推算 RDMA 吞吐量或 P99。</p>
+<p><strong>一个可计算的例子（假设，不是论文数据）</strong>：100
+个原本超时的 4 MiB 请求中，假设 40 个备用池命中。其余 60
+个各向源取一次，那么最多 60 次、240 MiB 的回源，避免 160
+MiB。实际系统还会有回源合并、重试、页放大、预读和备用池填入的额外
+I/O，所以这些数只是建立直觉。测量时应单独记录故障请求数、备用池请求和命中数、真实源端请求及字节、成功返回的请求。</p>
+</section>
+<section id="04对存储和-rdma-研发来说怎样设计备用路径" class="level2">
+<h2 id="rdma-section-4">04｜对存储和 RDMA 研发来说，怎样设计备用路径？</h2>
+<p>Gutter
+最有价值的是<strong>独立的故障域和流量预算</strong>。在分布式文件缓存中可以考虑一个独立、容量受控的小型应急池，先确认备用节点可用再进入。它不是强制复制或默认重试全部请求。</p>
+<table>
+<thead>
+<tr class="header">
+<th>要明确的决策</th>
+<th>对工程的要求</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>什么时候切换</td>
+<td>无响应与正常 miss 分开统计，限定重试预算，避免同一请求无限尝试</td>
+</tr>
+<tr class="even">
+<td>备用路径能否服务正确版本</td>
+<td>缓存键需区分对象身份、范围和版本；旧值只有在契约允许时才能返回</td>
+</tr>
+<tr class="odd">
+<td>谁拥有缓冲区</td>
+<td>客户端等待超时不代表旧 RDMA
+操作已停；注册内存必须安全结束所有相关访问后才能复用</td>
+</tr>
+<tr class="even">
+<td>后端如何保护</td>
+<td>应急并发预算、同版本回源合并、不同节点/线程的负载隔离；失败时明确报错</td>
+</tr>
+</tbody>
+</table>
+<p>最后一点尤其重要：论文对 Web
+缓存接受稍旧的完整值，但文件请求可能已经向调用者发送了部分字节。<strong>一次读取的版本一致性</strong>与<strong>故障后的可用性</strong>是两项独立要求。若一个读操作已经返回
+V1 的前半段，备用节点只有 V2，不能把 V2
+的尾部拼进去伪装成成功。需要能验证的同版本 V1
+数据，或者明确错误。下一次新打开可以根据新鲜度契约选择 V2。</p>
+<p>这也是故障切换和网络完成的区别。RDMA completion
+只能表达该传输操作的完成状态，不能自动解释这个文件版本是否正确或是否已落盘。传输超时后，仍要明确处理旧操作的生命周期，不能让后发请求和迟到的
+DMA 同时写入已复用的内存。</p>
+</section>
+<section id="05不用网卡做一道练习" class="level2">
+<h2 id="rdma-section-5">05｜不用网卡，做一道练习</h2>
+<p>某客户端正在顺序读取大小 8 MiB 的对象，已经成功向应用返回版本 V1 的前
+4 MiB。它在读取第二段时，主缓存失联。</p>
+<ul>
+<li>备用节点只有对象 V2 的第二段。</li>
+<li>权威存储支持读取 V1 的历史版本，但这次可能超时。</li>
+<li>另一位客户端刚刚打开对象，允许读当前版本。</li>
+</ul>
+<p>问：第一位客户端可以把 V2 的第二段返回吗？如果能取到
+V1，应该如何选择？如果 V1 也不可读呢？第二位客户端能否读取
+V2？什么情况下可以归还第一次读的 RDMA buffer？</p>
+<details>
+<summary>展开参考答案</summary>
+
+<p>第一位客户端不能把两种版本拼接；若能获得并验证 V1
+的第二段，就可完成原读取。否则在协议允许的范围内报告错误，已经交付的前缀无法通过静默重试“撤回”。第二位客户端是新的读取，按系统的新鲜度和版本选择契约可用
+V2
+的完整内容。若第一次操作仍可能访问其注册内存，即使调用者已超时也不能把它交给其他请求；应等待完成或可靠确认取消/清理，并释放其他消费者的引用。这个练习是存储设计迁移，不是
+Facebook 的具体实现。</p>
+</details>
+
+</section>
+<section id="06阅读路线25-分钟" class="level2">
+<h2 id="rdma-section-6">06｜阅读路线：25 分钟</h2>
+<ul>
+<li>5 分钟：读 §3.3 第一段，讲清小故障和整集群故障的不同。</li>
+<li>8
+分钟：对照机制图和中间三段，自己从主缓存无响应开始，追一次备用池命中和一次
+miss；确认谁查数据库、谁回填。</li>
+<li>5 分钟：读最后一段三组数据，分别说出分母和限制。</li>
+<li>7 分钟：完成 8 MiB
+版本练习，区分「正确的数据」「及时得到响应」「内存可以复用」。</li>
+</ul>
+<p><strong>下一课</strong>：继续读同篇 §4.3 Cold Cluster
+Warmup，理解整片冷缓存启动时，如何借用温热集群而不让回源洪峰击穿存储。</p>
+<p><strong>材料：</strong> <a
+href="https://www.usenix.org/conference/nsdi13/technical-sessions/presentation/nishtala">NSDI
+2013 论文及演讲</a> · <a
+href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf#page=5">原文
+PDF，§3.3</a>。本节不含独立的 Gutter 原图，采用原创机制图和数值表；完整
+PDF、生产源码及幻灯片未确认再分发许可，不另行镜像。</p>
+</section>
+</section>
+<nav class="rdma-pager" aria-label="跨期阅读"><a class="rdma-prev" href="../2026-12-26/index.html"><small>← 上一期 · 2026-12-26</small>第 34 课｜缓存击穿：同一份数据，为什么不该重复回源？</a><a href="../index.html"><small>全部内容</small>返回归档</a></nav></main></div></div></body></html>
