@@ -1,0 +1,182 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第36课｜冷集群如何安全借用热集群的缓存？</title><style>figure img{max-width:100%;height:auto}section[id]{scroll-margin-top:3rem}
+:root{color-scheme:dark;--bg:#0b1220;--p:#111d2d;--fg:#e7eff8;--muted:#adbed4;--line:#2d4058;--acc:#79dfcc;--link:#91cbff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:940px;margin:auto;padding:18px clamp(13px,3vw,28px) 30px}a{color:var(--link);text-underline-offset:.17em}a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px}h1,h2,h3{line-height:1.27;margin:0 0 .38em;overflow-wrap:anywhere}h1{font-size:clamp(25px,4vw,37px)}h2{font-size:22px}h3{font-size:16px}p,ol,ul{margin:.3em 0 .65em}ol,ul{padding-left:1.4em}li{margin:.2em 0}header{padding:4px 0 12px}section{border-top:1px solid var(--line);padding:13px 0 6px}h2{scroll-margin-top:4rem}.tag{font:700 12px/1.45 ui-monospace,monospace;color:var(--acc);letter-spacing:.06em}.meta,small,figcaption{color:var(--muted);font-size:14px}figure,details,.note{margin:.65em 0;padding:9px 12px;background:var(--p);border-left:2px solid var(--acc)}summary{cursor:pointer;font-weight:700;color:var(--link)}code{color:#a8e6d8;overflow-wrap:anywhere}.flows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.flows>div{min-width:0}.flows ol{margin:0}.stats{display:grid;grid-template-columns:minmax(6.3rem,auto) minmax(0,1fr);gap:7px 10px;align-items:center;margin-bottom:5px}.track{height:15px;background:#24354b;border-radius:2px}.bar{height:100%;border-radius:2px;background:var(--acc)}.tcp{background:#8ecbff}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}@media(max-width:600px){.flows{grid-template-columns:minmax(0,1fr)}.flows>div+div{border-top:1px solid var(--line);padding-top:7px}}@media(max-width:480px){body{font-size:15px}figure,details,.note{padding:7px 9px}th,td{padding:5px 3px}}
+table caption{text-align:left;color:var(--muted);margin:.3em 0}table{margin:.45em 0 .8em}</style><link rel="stylesheet" href="../assets/inline-paper-figures.css"><script defer src="../assets/inline-paper-figures.js"></script><!-- rdma-nav:v2 --><link rel="stylesheet" href="../assets/archive-nav.css?v=1"><script src="../assets/archive-nav.js?v=2" defer></script></head><body><a class="rdma-skip" href="#rdma-main">跳到正文</a><div class="rdma-shell"><aside class="rdma-rail" data-root="../" data-current="2026-12-28/">
+<details class="rdma-nav-menu" open><summary class="rdma-nav-toggle">目录与往期</summary><div class="rdma-nav-wrap">
+<a class="rdma-home" href="../index.html">RDMA DAILY / 归档</a>
+<nav class="rdma-local" aria-label="本篇目录"><p class="rdma-nav-title">本篇目录</p><ul><li><a href="#rdma-section-1">01 · 为什么需要冷集群预热？（4 分钟）</a></li><li><a href="#rdma-section-2">02 · 一次读请求究竟怎么走？（5 分钟）</a></li><li><a href="#rdma-section-3">03 · 关键竞态：为什么要延迟允许 add？（8 分钟）</a></li><li><a href="#rdma-section-4">04 · 论文报告了什么，没报告什么？（4 分钟）</a></li><li><a href="#rdma-section-5">05 · 对分布式文件缓存有什么启发？（4 分钟）</a></li><li><a href="#rdma-section-6">06 · 随堂练习（无需网卡 · 4 分钟）</a></li><li><a href="#rdma-section-7">阅读资料与下一课</a></li></ul></nav>
+<nav aria-label="历期与研究专题"><p class="rdma-nav-title">跨期导航</p><div class="rdma-shelf"></div>
+<ul><li><a href="../index.html#course">全部经典课 →</a></li><li><a href="../index.html#daily">全部早期日报 →</a></li><li><a href="../index.html#report">研究专题 →</a></li></ul></nav>
+</div></details></aside><div class="rdma-content"><main id="rdma-main"><section id="第36课冷集群如何安全借用热集群的缓存" class="level1">
+<h1>第36课｜冷集群如何安全借用热集群的缓存？</h1>
+<p><strong>RDMA 与分布式存储经典论文导读 · 2026-12-28 · 约 29
+分钟</strong></p>
+<p>本课读懂一个常见上线问题：新集群还没有缓存，怎样减轻源存储压力，又不把已经过期的旧数据重新填进缓存？</p>
+<p><strong>论文</strong>：Rajesh Nishtala、Hans Fugal、Steven Grimm 等
+13 位作者（Facebook Inc.），<em>Scaling Memcache at Facebook</em>，NSDI
+2013，2013 年 4 月，385–398 页。今天只读 §4.3 Cold Cluster Warmup（<a
+href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf#page=7">PDF
+第 7 页 / 正文 391 页</a>）。经典回顾，不是新的 RDMA 实验。</p>
+<section id="01--为什么需要冷集群预热4-分钟" class="level2">
+<h2 id="rdma-section-1">01 · 为什么需要冷集群预热？（4 分钟）</h2>
+<p>假设线上有两个读缓存集群。A 已经运行多日，热点数据大多缓存；B
+刚扩容上线，本地缓存几乎为空。</p>
+<ul>
+<li><strong>Cold
+cluster（冷集群）</strong>：正常可访问，但命中率很低。</li>
+<li><strong>Warm
+cluster（热集群）</strong>：已有足够缓存，命中率接近日常水平。</li>
+<li><strong>Origin（源存储）</strong>：持久化数据所在的位置，例如数据库或对象存储。</li>
+</ul>
+<p>如果 B 直接接流量，原来被缓存挡住的请求会大量涌向源存储。即使 B 的
+CPU、内存和网卡都足够，源存储也可能成为瓶颈。</p>
+<p>Facebook 的设计不是让 B 一开始就把所有数据全量复制过来，而是让请求在
+B 本地 miss 时，先查 A：如果 A
+有值，就利用已有缓存；没有值才访问数据库。被访问的数据会逐渐把 B
+填热。</p>
+<p>上一课的 Gutter
+解决的是某个缓存服务<strong>无响应</strong>时的隔离；这一课解决的是正常服务中的<strong>低命中率</strong>。不要把两条路径混为一谈。</p>
+</section>
+<section id="02--一次读请求究竟怎么走5-分钟" class="level2">
+<h2 id="rdma-section-2">02 · 一次读请求究竟怎么走？（5 分钟）</h2>
+<p>以读取 key K 为例。数据库里的数据可能随时被另一个客户端更新。</p>
+<ol type="1">
+<li>请求客户端先向冷集群查询 K。本地 hit 就返回；miss
+才尝试热集群。</li>
+<li>请求客户端向热集群查询 K。若 hit，得到值，并尝试在冷集群执行
+<code>add(K, value)</code>，让以后同一个 key 就近命中。</li>
+<li>如果热集群 miss，或者借来的值未能通过冷集群的
+add，客户端走数据库读取路径。这里的 add
+是一个有条件的缓存写入操作，不是数据库写入。</li>
+<li>当冷集群命中率恢复稳定，关闭跨集群预热。此后回到正常读取路径。</li>
+</ol>
+<p>这些步骤区分数据和决策：客户端发出请求和选择回源；缓存服务返回值、决定
+add 是否接受；持久化数据由数据库负责。论文这里讨论 memcache
+软件行为，没有测 RDMA 搬运或网络传输完成语义。</p>
+<p><strong>先停一下：</strong> 如果热集群返回 V1，而数据库已经变成 V2，B
+直接执行普通 add，会发生什么？</p>
+</section>
+<section id="03--关键竞态为什么要延迟允许-add8-分钟" class="level2">
+<h2 id="rdma-section-3">03 · 关键竞态：为什么要延迟允许 add？（8 分钟）</h2>
+<p>热集群的值可能不是数据库当前的值。假设 K 原为 V1，数据库被写成
+V2；冷集群先收到删除通知（invalidation，缓存失效通知），热集群稍后才收到。</p>
+<figure class="paper-excerpt">
+<img src="figures/warmup-race.svg" alt="冷集群预热的两个独立时间线：2秒内拒绝旧值add，2秒后延迟失效导致旧值可能入缓存" width="900" height="550">
+<figcaption><span class="paper-excerpt-analysis">图解：原创教学示意，基于论文 §4.3。两条时间线是独立假设；横轴为冷集群收到 delete 后的时间，只有 2 秒窗口是论文参数。先看上半图的 add 被拒绝，再看下半图为何仍有漏洞。</span> <a href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf#page=7">原文 §4.3</a></figcaption>
+</figure>
+
+<p><strong>情况 A：借来的 V1 在保护窗口内到达。</strong> 冷集群收到
+delete 后，暂时拒绝这个 key 的
+add（hold-off，暂缓接受新增的保护时间）。论文默认 2 秒。假设 +0.5
+秒时热集群尚未收到删除，返回 V1；冷集群拒绝 add，客户端回数据库取
+V2。这样，一次延迟失效不会把旧值重新装进冷集群。add
+失败也可能有别的原因，例如 key
+已存在，所以它不是证明数据库更“新”的通用机制；这里采用的是保守回源策略。</p>
+<p><strong>情况 B：热集群的失效延迟超过 2 秒。</strong>
+独立重演：冷集群仍为空，期间没有其他填充。+2.1 秒热集群还只有 V1，add
+已不在保护窗口内，可能把 V1 写入冷集群。以后热集群删除自己的
+V1，不会自动保证冷集群也删掉这个已经借入的值。论文承认这种风险。不能把 2
+秒说成严格一致性保证。</p>
+<p>这里的时间零点是<strong>冷集群实际收到 delete
+的时刻</strong>，不是数据库提交时刻；示意时刻 0.5 秒、2.1
+秒都不是论文测量点。现代上游 memcached 的基本 <a
+href="https://github.com/memcached/memcached/blob/master/doc/protocol.txt#L299-L316">delete
+协议</a> 也不是论文当年使用的 hold-off
+接口，不能直接照抄成今天的配置。</p>
+</section>
+<section id="04--论文报告了什么没报告什么4-分钟" class="level2">
+<h2 id="rdma-section-4">04 · 论文报告了什么，没报告什么？（4 分钟）</h2>
+<p>§4.3
+的核心生产观察是：这种预热让冷集群恢复满负载能力的时间从<strong>数天缩短到数小时</strong>。对照是没有跨集群预热、依赖持久化存储逐渐填充的冷集群。论文没有给出这个观察的请求规模、完整时间曲线、P99
+或字节流量；因此不估算具体加速倍数，也不能把它当成任意对象存储的性能结论。</p>
+<p>这一小节没有专门的实验图或表；邻近的 Figure 6
+讲的是跨集群失效传播而不是预热时延。本课用上面的原创时间线解释竞态，而不是套用无关原图。</p>
+<p>对于存储研发，收益与代价都要量：</p>
+<table>
+<thead>
+<tr class="header">
+<th>指标</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>本地命中率</td>
+<td>B 是否逐渐预热</td>
+</tr>
+<tr class="even">
+<td>跨集群请求 / 字节</td>
+<td>B 查询 A 的额外成本</td>
+</tr>
+<tr class="odd">
+<td>源存储请求 / 字节</td>
+<td>实际减轻了多少后端负载</td>
+</tr>
+<tr class="even">
+<td>add 拒绝率、回源延迟</td>
+<td>在频繁覆盖 / 失效时，保护窗口的代价</td>
+</tr>
+<tr class="odd">
+<td>错版本率、完整对象校验</td>
+<td>预热有没有破坏应用需要的一致性</td>
+</tr>
+</tbody>
+</table>
+<p>不能只看命中率：命中了不正确的版本，依然是读错数据。</p>
+</section>
+<section id="05--对分布式文件缓存有什么启发4-分钟" class="level2">
+<h2 id="rdma-section-5">05 · 对分布式文件缓存有什么启发？（4 分钟）</h2>
+<p>想象用户正在按 4 MiB 分块读取一个大对象。它打开时已确定版本
+V2。另一个缓存集群能返回相同路径、相同 offset 的一页，但那一页属于
+V1。</p>
+<p>此时，<strong>路径相同不等于版本相同</strong>。对要求读取同一快照的接口，peer
+cache 的命中条件应包含可信版本标识（例如源对象 generation
+或可靠版本号），并且每一段都属于最初选定的版本。若不能确认版本，向能提供该版本的源存储读取，无法取得该版本则报错。不要把
+V2 前缀和 V1 后缀拼成成功结果。</p>
+<p>这个建议是把论文思路用于有严格版本约束的存储系统，并不是 Facebook
+原文的实现。对于已经明确为不可变的训练数据，借用远端缓存可能更简单；对于可变文件，需要在版本验证、重试、额外流量与一致性之间做取舍。RDMA
+可以缩短搬运时间，但不能替你判断缓存版本是否正确。</p>
+</section>
+<section id="06--随堂练习无需网卡--4-分钟" class="level2">
+<h2 id="rdma-section-6">06 · 随堂练习（无需网卡 · 4 分钟）</h2>
+<p>假设 B 每秒接收 1,000 次等大小读取，本地 hit 为 20%。其余请求查询
+A；A 对这些请求的命中率为 75%。假设每次 miss 或 add
+拒绝仅触发一次数据库读取，无重试。</p>
+<ol type="1">
+<li>每秒有多少次跨集群查询？多少次借到值？数据库请求数是多少？不使用预热时呢？</li>
+<li>如果每秒有 50 个借到的值 add 被拒绝，计数如何变？</li>
+<li>V2 的前 4 MiB 已经返回给应用；A 有 V1 后 4 MiB，源也只能给
+V3。还可以成功完成读取吗？</li>
+</ol>
+<details><summary>展开参考答案</summary>
+
+<ol type="1">
+<li>本地命中 200 次；跨集群查询 800 次；A 命中 600 次、未命中 200
+次。数据库 200 次/s，而不借缓存时为 800
+次/s。这是算例，不是论文生产测量。</li>
+<li>仍是 800 次/s 跨集群查询；600 次热缓存命中中，550 次可接受，50
+次回源。数据库共 250
+次/s。若每个请求大小不同，不能用请求数直接计算字节节省。</li>
+<li>不能。这两个后缀都不属于 V2。应尝试取得可信的 V2
+后缀，否则结束并报错；不应混合版本后声称读取成功。</li>
+</ol>
+</details>
+
+</section>
+<section id="阅读资料与下一课" class="level2">
+<h2 id="rdma-section-7">阅读资料与下一课</h2>
+<ul>
+<li><a
+href="https://www.usenix.org/conference/nsdi13/technical-sessions/presentation/nishtala">论文与报告（USENIX
+官方会议页）</a> · 本课读 §4.3；理解整体失效拓扑时可回看
+§4.1。原文未发现明确允许完整再分发的授权，本期不复制 PDF
+或无关截图；会议页提供 PDF 与报告入口。</li>
+<li><a href="https://github.com/memcached/memcached">Memcached
+上游实现与协议</a> · 用于了解现行协议，非 Facebook 2013
+年生产集群源码。</li>
+</ul>
+<p>下一课：当多个副本都能提供一致版本时，如何减少排队导致的长尾？阅读
+Dean 与 Barroso 的 <em>The Tail at Scale</em>，区分 hedged request 与
+tied request，理解取消请求何时真正节省后端 I/O。</p>
+</section>
+</section>
+<nav class="rdma-pager" aria-label="跨期阅读"><a class="rdma-prev" href="../2026-12-27/index.html"><small>← 上一期 · 2026-12-27</small>第 35 课｜一个缓存节点宕机，为什么会拖垮整个系统？</a><a href="../index.html"><small>全部内容</small>返回归档</a></nav></main></div></div></body></html>

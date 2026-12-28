@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="550" viewBox="0 0 900 550" role="img" aria-labelledby="t d">
+<title id="t">冷集群预热：2 秒保护窗口</title><desc id="d">两条独立的时间线，冷集群收到 delete 后 0.5 秒借入旧值被拒绝，另一条时间线 2.1 秒借入旧值可能成功。</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#8aa1b8"/></marker><style>text{font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;fill:#e4ecf5;font-size:18px}.head{font-size:25px;font-weight:700}.sub{fill:#a1b3c7;font-size:17px}.label{font-size:17px;font-weight:700}.tick{font-size:16px;fill:#b6c7d9}.green{fill:#7ee7bc}.orange{fill:#ffc58f}.blue{fill:#8ad7ff}.box{fill:#192536;stroke:#43566b;stroke-width:1.2}</style></defs>
+<rect width="900" height="550" rx="12" fill="#101925"/>
+<text x="26" y="37" class="head">同一机制，两种结果</text><text x="26" y="64" class="sub">t = 0：冷集群收到 delete；数据库已是 V2；热集群仍是 V1</text>
+<!-- independent cases, aligned axis -->
+<rect x="24" y="88" width="852" height="203" rx="9" fill="#142233" stroke="#355468"/>
+<text x="42" y="119" class="label green">A · 保护窗口内</text>
+<rect x="145" y="135" width="520" height="31" rx="4" fill="#244658"/><text x="405" y="157" text-anchor="middle" class="blue">拒绝对该 key 的 add（0–2 s）</text>
+<path d="M145 182H838" stroke="#8aa1b8" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M145 168v24M275 168v24M665 168v24" stroke="#92a8bd" stroke-width="2"/>
+<text x="145" y="210" text-anchor="middle" class="tick">0</text><text x="275" y="210" text-anchor="middle" class="tick">0.5 s</text><text x="665" y="210" text-anchor="middle" class="tick">2 s</text>
+<rect x="42" y="229" width="204" height="41" rx="6" class="box"/><text x="144" y="255" text-anchor="middle">热缓存返回 V1</text>
+<path d="M246 249H268" stroke="#8aa1b8" stroke-width="2" marker-end="url(#arrow)"/><rect x="275" y="229" width="185" height="41" rx="6" fill="#263f46" stroke="#78cca9"/><text x="367" y="255" text-anchor="middle" class="green">add 被拒绝</text>
+<path d="M460 249H482" stroke="#8aa1b8" stroke-width="2" marker-end="url(#arrow)"/><rect x="490" y="229" width="350" height="41" rx="6" class="box"/><text x="665" y="255" text-anchor="middle">回数据库取 V2，不借入 V1</text>
+<rect x="24" y="307" width="852" height="203" rx="9" fill="#142233" stroke="#6b5044"/>
+<text x="42" y="338" class="label orange">B · 失效延迟超过保护窗口</text>
+<rect x="145" y="354" width="520" height="31" rx="4" fill="#244658"/><text x="405" y="376" text-anchor="middle" class="blue">拒绝 add（0–2 s）</text>
+<path d="M145 401H838" stroke="#8aa1b8" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M145 387v24M665 387v24M691 387v24" stroke="#92a8bd" stroke-width="2"/>
+<text x="145" y="429" text-anchor="middle" class="tick">0</text><text x="651" y="429" text-anchor="end" class="tick">2 s</text><text x="704" y="429" text-anchor="start" class="tick orange">2.1 s</text>
+<rect x="42" y="448" width="204" height="41" rx="6" class="box"/><text x="144" y="474" text-anchor="middle">热缓存仍返回 V1</text>
+<path d="M246 468H268" stroke="#8aa1b8" stroke-width="2" marker-end="url(#arrow)"/><rect x="275" y="448" width="185" height="41" rx="6" fill="#453225" stroke="#ffc58f"/><text x="367" y="474" text-anchor="middle" class="orange">add 可能成功</text>
+<path d="M460 468H482" stroke="#8aa1b8" stroke-width="2" marker-end="url(#arrow)"/><rect x="490" y="448" width="350" height="41" rx="6" class="box"/><text x="665" y="474" text-anchor="middle">冷缓存可能重新装入旧 V1</text>
+<text x="26" y="537" class="sub">原创教学图 · 两个独立假设；2 s 来自 §4.3，其他时间仅为示意。</text>
+</svg>
