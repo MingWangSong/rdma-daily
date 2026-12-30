@@ -1,0 +1,198 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第38课｜单次读取 P99 很快，为什么整批读取依然慢？</title><style>figure img{max-width:100%;height:auto}section[id]{scroll-margin-top:3rem}
+:root{color-scheme:dark;--bg:#0b1220;--p:#111d2d;--fg:#e7eff8;--muted:#adbed4;--line:#2d4058;--acc:#79dfcc;--link:#91cbff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:940px;margin:auto;padding:18px clamp(13px,3vw,28px) 30px}a{color:var(--link);text-underline-offset:.17em}a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px}h1,h2,h3{line-height:1.27;margin:0 0 .38em;overflow-wrap:anywhere}h1{font-size:clamp(25px,4vw,37px)}h2{font-size:22px}h3{font-size:16px}p,ol,ul{margin:.3em 0 .65em}ol,ul{padding-left:1.4em}li{margin:.2em 0}header{padding:4px 0 12px}section{border-top:1px solid var(--line);padding:13px 0 6px}h2{scroll-margin-top:4rem}.tag{font:700 12px/1.45 ui-monospace,monospace;color:var(--acc);letter-spacing:.06em}.meta,small,figcaption{color:var(--muted);font-size:14px}figure,details,.note{margin:.65em 0;padding:9px 12px;background:var(--p);border-left:2px solid var(--acc)}summary{cursor:pointer;font-weight:700;color:var(--link)}code{color:#a8e6d8;overflow-wrap:anywhere}.flows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.flows>div{min-width:0}.flows ol{margin:0}.stats{display:grid;grid-template-columns:minmax(6.3rem,auto) minmax(0,1fr);gap:7px 10px;align-items:center;margin-bottom:5px}.track{height:15px;background:#24354b;border-radius:2px}.bar{height:100%;border-radius:2px;background:var(--acc)}.tcp{background:#8ecbff}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}@media(max-width:600px){.flows{grid-template-columns:minmax(0,1fr)}.flows>div+div{border-top:1px solid var(--line);padding-top:7px}}@media(max-width:480px){body{font-size:15px}figure,details,.note{padding:7px 9px}th,td{padding:5px 3px}}
+table caption{text-align:left;color:var(--muted);margin:.3em 0}table{margin:.45em 0 .8em}</style><link rel="stylesheet" href="../assets/inline-paper-figures.css"><script defer src="../assets/inline-paper-figures.js"></script><!-- rdma-nav:v2 --><link rel="stylesheet" href="../assets/archive-nav.css?v=1"><script src="../assets/archive-nav.js?v=2" defer></script></head><body><a class="rdma-skip" href="#rdma-main">跳到正文</a><div class="rdma-shell"><aside class="rdma-rail" data-root="../" data-current="2026-12-30/">
+<details class="rdma-nav-menu" open><summary class="rdma-nav-toggle">目录与往期</summary><div class="rdma-nav-wrap">
+<a class="rdma-home" href="../index.html">RDMA DAILY / 归档</a>
+<nav class="rdma-local" aria-label="本篇目录"><p class="rdma-nav-title">本篇目录</p><ul><li><a href="#rdma-section-1">01 · 一次读，为什么会变成很多次读？（4 分钟）</a></li><li><a href="#rdma-section-2">02 · 多个分片如何放大少量慢请求？（6 分钟）</a></li><li><a href="#rdma-section-3">03 · 对照论文：先读概率图，再读实验（4 分钟）</a></li><li><a href="#rdma-section-4">04 · BigTable 实验：多发 2% 的请求换来什么？（5 分钟）</a></li><li><a href="#rdma-section-5">05 · 分布式缓存如何利用这个结论？（4 分钟）</a></li><li><a href="#rdma-section-6">06 · 随堂练习（无需网卡 · 3 分钟）</a></li><li><a href="#rdma-section-7">阅读资料与下一课</a></li></ul></nav>
+<nav aria-label="历期与研究专题"><p class="rdma-nav-title">跨期导航</p><div class="rdma-shelf"></div>
+<ul><li><a href="../index.html#course">全部经典课 →</a></li><li><a href="../index.html#daily">全部早期日报 →</a></li><li><a href="../index.html#report">研究专题 →</a></li></ul></nav>
+</div></details></aside><div class="rdma-content"><main id="rdma-main"><section id="第38课单次读取-p99-很快为什么整批读取依然慢"
+class="level1">
+<h1>第38课｜单次读取 P99 很快，为什么整批读取依然慢？</h1>
+<p><strong>RDMA 与分布式存储经典论文导读 · 2026-12-30 · 约 26
+分钟</strong></p>
+<p>今天要学会：从单次请求的延迟推导整个并行批读的延迟，读懂论文的长尾概率曲线与
+BigTable 实验，判断什么时候值得对慢分片发备份请求。</p>
+<p><strong>论文</strong>：Jeffrey Dean、Luiz André
+Barroso（Google），<em>The Tail at Scale</em>，Communications of the
+ACM，56(2)，2013 年 2 月，74–80 页。<a
+href="https://research.google/pubs/the-tail-at-scale/">Google
+官方出版页</a> · <a
+href="https://cs.brown.edu/courses/csci2950-u/s18/papers/p74-dean.pdf#page=4">原文
+PDF 第 4 页</a>。经典回顾，承接<a
+href="../2026-12-29/">第37课</a>的关联备份请求。</p>
+<section id="01--一次读为什么会变成很多次读4-分钟" class="level2">
+<h2 id="rdma-section-1">01 · 一次读，为什么会变成很多次读？（4 分钟）</h2>
+<p>假设一个训练任务需要把 400 MiB 数据读到客户端，文件被划成 100 个 4
+MiB 分片，分布在缓存 Worker
+上。为缩短等待时间，客户端同时读取多个分片，最后拼成完整数据。这种把一个上层请求拆给多个后端的模式叫
+<strong>fan-out（扇出）</strong>。</p>
+<p>如果 99 个分片在 8 ms 内返回，最后一个分片等了 80
+ms，那么整批完成要等约 80 ms，而不是 8
+ms。这里先忽略客户端发包、校验与拼接开销，并假设全部请求同时发出。</p>
+<ul>
+<li>串行读取：等待时间近似是各分片用时之和。</li>
+<li>全部并行、必须收齐：等待时间近似是各分片用时的最大值。</li>
+<li>实际并发受限：还会出现客户端排队、分波发送与后端共享资源争用。</li>
+</ul>
+<p><strong>读到这里停一下：</strong> 对整批读来说，是把最快的 99
+个请求再加速一倍更有帮助，还是让最后一个慢读及时完成？</p>
+</section>
+<section id="02--多个分片如何放大少量慢请求6-分钟" class="level2">
+<h2 id="rdma-section-2">02 · 多个分片如何放大少量慢请求？（6 分钟）</h2>
+<p><strong>P99</strong> 是延迟的 99
+百分位。为便于计算，假设任一分片超过某个阈值（例如 10 ms）的概率为
+1%，各分片是否超时相互独立。</p>
+<p>如果有 n 个并行分片需要全部成功：</p>
+<ul>
+<li>一个分片不超过阈值的概率：0.99。</li>
+<li>n 个分片都不超过阈值的概率：0.99 的 n 次方。</li>
+<li>整批至少一个超过阈值的概率：<strong>1 − (1 − p)ⁿ</strong>，其中 p
+是单分片超阈概率。</li>
+</ul>
+<figure class="paper-excerpt">
+<img src="figures/fanout-model.svg" alt="独立分片模型，横轴并行分片数量1至100，纵轴至少一个慢分片百分比；单分片1%、0.1%、0.01%三曲线，100处分別为63.4%、9.5%、1.0%" width="900" height="500">
+<figcaption><span class="paper-excerpt-analysis">原创计算图：用相同的独立概率模型，专门放大存储工程中 1–100 个分片的区间。横轴是独立分片数，不是字节数；纵轴是整批超过阈值的概率。先看绿线 n=10（约9.6%），再到 n=100（63.4%）。蓝线说明把单分片慢点概率降一个数量级，100 分片仍有约9.5%的批次遇到慢点。</span> <a href="https://cs.brown.edu/courses/csci2950-u/s18/papers/p74-dean.pdf#page=4">对照论文第77页概率图</a></figcaption>
+</figure>
+
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: right;">独立分片数</th>
+<th style="text-align: right;">单分片慢点概率</th>
+<th style="text-align: right;">整批遇到慢点概率</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1%</td>
+<td style="text-align: right;">1%</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">1%</td>
+<td style="text-align: right;">9.56%</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">1%</td>
+<td style="text-align: right;">63.40%</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">0.1%</td>
+<td style="text-align: right;">9.52%</td>
+</tr>
+</tbody>
+</table>
+<p>这个结果不是说每次慢读都破坏数据，而是必须等待最慢分片才算整个批次完成。单读
+P99 与整批 P99 不等价。</p>
+</section>
+<section id="03--对照论文先读概率图再读实验4-分钟" class="level2">
+<h2 id="rdma-section-3">03 · 对照论文：先读概率图，再读实验（4 分钟）</h2>
+<p>打开 <a
+href="https://cs.brown.edu/courses/csci2950-u/s18/papers/p74-dean.pdf#page=4">PDF
+第 4 页 / 正文 77 页</a>。</p>
+<ol type="1">
+<li>中间图的横轴是服务器数量，纵轴是整个服务超过 1
+秒的概率。三条曲线分别对应单服务器超过 1 秒的概率为
+1/100、1/1,000、1/10,000。</li>
+<li>先找 1/1,000 曲线的 1,000 台服务器位置，图标约 0.63。再看 1/10,000
+曲线在 2,000 台服务器时约 0.18。少量慢点通过扇出放大。</li>
+<li>然后读左栏 Hedged requests 与中栏 BigTable 的实验段落。下方 Table 1
+是另一项服务树测量，不是下面的 BigTable 实验，今天先跳过。</li>
+</ol>
+<p>上面是论文图展示的概率关系；实际系统并不总满足独立性。一台 Worker
+上的多个分片可能同时受磁盘、GC、线程队列影响；多个 Worker
+还可能共用源存储或交换机。不能把 100 个分片当作 100
+台独立机器，也不能单靠这个公式计算生产 SLA。</p>
+</section>
+<section id="04--bigtable-实验多发-2-的请求换来什么5-分钟"
+class="level2">
+<h2 id="rdma-section-4">04 · BigTable 实验：多发 2% 的请求换来什么？（5 分钟）</h2>
+<p>论文读分布在 100 台服务器的 BigTable 中的 1,000 个
+key。对比基线与延迟 10 ms 发出 hedged
+request（备份请求）的方案，取先到的结果并取消剩余尝试。</p>
+<table>
+<thead>
+<tr class="header">
+<th>同一批 1,000 个值的完成延迟</th>
+<th style="text-align: right;">基线</th>
+<th style="text-align: right;">延迟 10 ms 的备份</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>P99.9</td>
+<td style="text-align: right;">1,800 ms</td>
+<td style="text-align: right;">74 ms</td>
+</tr>
+<tr class="even">
+<td>额外请求量</td>
+<td style="text-align: right;">基线</td>
+<td style="text-align: right;">+2%</td>
+</tr>
+</tbody>
+</table>
+<p>先看 P99.9：整批从 1.8 秒缩短到 74 ms，约 24.3
+倍；再看代价，论文报告仅多发送 2% 的请求。<strong>注意分母：</strong>
+延迟是取回全部 1,000
+个值的批次延迟，额外量是请求数，不是磁盘读次数、网络字节数或单个 key 的
+P99.9。论文未在该段报告每个 key 的大小、精确 RPC 批处理方式、RDMA
+传输或所有资源开销。</p>
+<p>为什么延迟发出而不是立即发两遍？如果原请求已经完成，第二个根本不必发；若原请求正在经历一段特定于副本的排队，备份可能更快。论文提出还可把备份请求设置为比主请求更低的优先级，以压低额外压力。10
+ms 是该实验使用的阈值，而非存储系统的固定最优值。</p>
+</section>
+<section id="05--分布式缓存如何利用这个结论4-分钟" class="level2">
+<h2 id="rdma-section-5">05 · 分布式缓存如何利用这个结论？（4 分钟）</h2>
+<p>回到 400 MiB 的读：客户端先根据分片位置路由到相应
+Worker。若某分片迟迟未返回，只对该分片向可用副本发备份，而不是重发整批。</p>
+<p>工程判断分三层：</p>
+<ul>
+<li>**客户端：**记录单分片和整批的
+P50/P99/P99.9、队列等待、超时与备份比例；限制额外并发，并坚持相同文件版本、范围与完整性验证。不能只选最快但不同版本的片段。</li>
+<li>**后端：**区分实际读盘/回源次数与请求次数。若两个目标共同拥塞（例如同一
+UFS），备份可能加剧过载；先判断慢点来自独立资源还是共享瓶颈。</li>
+<li>**RDMA：**区别请求发出、数据传输完成和业务结果提交。选择备份结果后，不表示另一个尚在执行的传输已经停止；接收缓冲区必须等到可安全回收的传输边界。论文的
+BigTable 实验未测 RDMA，以上是存储工程推导。</li>
+</ul>
+</section>
+<section id="06--随堂练习无需网卡--3-分钟" class="level2">
+<h2 id="rdma-section-6">06 · 随堂练习（无需网卡 · 3 分钟）</h2>
+<ol type="1">
+<li>100 个独立分片，单分片 1% 超过 10 ms。约有多少批次超过 10 ms？</li>
+<li>将批次减到 10
+个分片，其余条件不变，概率是多少？这样做会不会无限降低完整读取延迟？</li>
+<li>假设 100 个分片都访问同一个过载磁盘，能直接使用独立模型吗？</li>
+<li>BigTable 实验的额外 2% 请求量意味着磁盘读字节数也只增加 2% 吗？</li>
+</ol>
+<details><summary>展开参考答案</summary>
+
+<ol type="1">
+<li>1−0.99¹⁰⁰ ≈ 63.4%。</li>
+<li>1−0.99¹⁰ ≈ 9.56%。但若仍需全部 100
+个分片，拆为十批要承担分波等待，不能把小批的概率直接当作整次读取的概率。</li>
+<li>不可以。共享队列带来相关性；先测量真实整批延迟和各资源的负载。</li>
+<li>不能。请求数和实际执行的
+I/O、传输字节量并不等价。第37课已解释提前取消可减少排队中的重复工作。</li>
+</ol>
+</details>
+
+</section>
+<section id="阅读资料与下一课" class="level2">
+<h2 id="rdma-section-7">阅读资料与下一课</h2>
+<ul>
+<li><a href="https://research.google/pubs/the-tail-at-scale/">Google
+官方论文页面</a> · 作者和正式发表信息。</li>
+<li><a
+href="https://cs.brown.edu/courses/csci2950-u/s18/papers/p74-dean.pdf#page=4">PDF，正文77页</a>
+· 本课核对概率图、Hedged requests 与 BigTable
+实验段落。原图采用原文定位，本课内嵌自算概率图（范围和含义不同）；未找到明确全文再分发授权，不归档
+ACM PDF。未发现该生产实现的公开源码。</li>
+</ul>
+<p>下一课：从延迟优化转向并发上限。为什么提交更多 RPC
+不一定提升吞吐，反而可能让队列长尾增长？把排队等待、在途数据量与服务速率连接起来。</p>
+</section>
+</section>
+<nav class="rdma-pager" aria-label="跨期阅读"><a class="rdma-prev" href="../2026-12-29/index.html"><small>← 上一期 · 2026-12-29</small>第37课｜读请求发给两个副本，如何减少长尾而不多读一遍？</a><a href="../index.html"><small>全部内容</small>返回归档</a></nav></main></div></div></body></html>
