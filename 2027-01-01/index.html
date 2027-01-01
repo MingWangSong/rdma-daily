@@ -1,0 +1,237 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第40课｜为什么拒绝一部分请求，反而能保护存储服务？</title><style>figure img{max-width:100%;height:auto}section[id]{scroll-margin-top:3rem}
+:root{color-scheme:dark;--bg:#0b1220;--p:#111d2d;--fg:#e7eff8;--muted:#adbed4;--line:#2d4058;--acc:#79dfcc;--link:#91cbff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:940px;margin:auto;padding:18px clamp(13px,3vw,28px) 30px}a{color:var(--link);text-underline-offset:.17em}a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px}h1,h2,h3{line-height:1.27;margin:0 0 .38em;overflow-wrap:anywhere}h1{font-size:clamp(25px,4vw,37px)}h2{font-size:22px}h3{font-size:16px}p,ol,ul{margin:.3em 0 .65em}ol,ul{padding-left:1.4em}li{margin:.2em 0}header{padding:4px 0 12px}section{border-top:1px solid var(--line);padding:13px 0 6px}h2{scroll-margin-top:4rem}.tag{font:700 12px/1.45 ui-monospace,monospace;color:var(--acc);letter-spacing:.06em}.meta,small,figcaption{color:var(--muted);font-size:14px}figure,details,.note{margin:.65em 0;padding:9px 12px;background:var(--p);border-left:2px solid var(--acc)}summary{cursor:pointer;font-weight:700;color:var(--link)}code{color:#a8e6d8;overflow-wrap:anywhere}.flows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.flows>div{min-width:0}.flows ol{margin:0}.stats{display:grid;grid-template-columns:minmax(6.3rem,auto) minmax(0,1fr);gap:7px 10px;align-items:center;margin-bottom:5px}.track{height:15px;background:#24354b;border-radius:2px}.bar{height:100%;border-radius:2px;background:var(--acc)}.tcp{background:#8ecbff}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}@media(max-width:600px){.flows{grid-template-columns:minmax(0,1fr)}.flows>div+div{border-top:1px solid var(--line);padding-top:7px}}@media(max-width:480px){body{font-size:15px}figure,details,.note{padding:7px 9px}th,td{padding:5px 3px}}
+table caption{text-align:left;color:var(--muted);margin:.3em 0}table{margin:.45em 0 .8em}</style><link rel="stylesheet" href="../assets/inline-paper-figures.css"><script defer src="../assets/inline-paper-figures.js"></script><!-- rdma-nav:v2 --><link rel="stylesheet" href="../assets/archive-nav.css?v=1"><script src="../assets/archive-nav.js?v=2" defer></script></head><body><a class="rdma-skip" href="#rdma-main">跳到正文</a><div class="rdma-shell"><aside class="rdma-rail" data-root="../" data-current="2027-01-01/">
+<details class="rdma-nav-menu" open><summary class="rdma-nav-toggle">目录与往期</summary><div class="rdma-nav-wrap">
+<a class="rdma-home" href="../index.html">RDMA DAILY / 归档</a>
+<nav class="rdma-local" aria-label="本篇目录"><p class="rdma-nav-title">本篇目录</p><ul><li><a href="#rdma-section-1">01 · 队列已经很长，还应该接收新请求吗？（4 分钟）</a></li><li><a href="#rdma-section-2">02 · 论文如何决定接收多少请求？（5 分钟）</a></li><li><a href="#rdma-section-3">03 · 带读原图 Figure 10：低延迟的代价是什么？（6 分钟）</a></li><li><a href="#rdma-section-4">04 · 存储研发应该怎样汇报过载数据？（4 分钟）</a></li><li><a href="#rdma-section-5">05 · RDMA 路径：拒绝得足够早，也要释放得足够晚（4 分钟）</a></li><li><a href="#rdma-section-6">06 · 随堂练习（无需网卡 · 2 分钟）</a></li><li><a href="#rdma-section-7">阅读资料与下一课</a></li></ul></nav>
+<nav aria-label="历期与研究专题"><p class="rdma-nav-title">跨期导航</p><div class="rdma-shelf"></div>
+<ul><li><a href="../index.html#course">全部经典课 →</a></li><li><a href="../index.html#daily">全部早期日报 →</a></li><li><a href="../index.html#report">研究专题 →</a></li></ul></nav>
+</div></details></aside><div class="rdma-content"><main id="rdma-main"><section id="第40课为什么拒绝一部分请求反而能保护存储服务"
+class="level1">
+<h1>第40课｜为什么拒绝一部分请求，反而能保护存储服务？</h1>
+<p><strong>RDMA 与分布式存储经典论文导读 · 2027-01-01 · 约 25
+分钟</strong></p>
+<p>今天的目标：理解过载时的准入控制（Admission
+Control），学会同时看延迟、成功量和拒绝率；知道在 RDMA
+读路径的哪个位置限制新请求，以及为什么不能靠丢掉已经提交的传输释放内存。</p>
+<p><strong>论文</strong>：Matt Welsh、David Culler（Intel Research,
+Berkeley；University of California, Berkeley），<em>Adaptive Overload
+Control for Busy Internet Servers</em>，USITS ’03（第4届 USENIX
+Symposium on Internet Technologies and Systems），2003 年 3 月 26–28
+日，美国 Seattle。<a
+href="https://www.usenix.org/legacy/event/usits03/tech/full_papers/welsh/welsh.pdf">正式论文
+PDF</a>。经典回顾，今天读 §2.3、§3.2、§4.4 的 Figure
+10，不要求一次读完。</p>
+<section id="01--队列已经很长还应该接收新请求吗4-分钟" class="level2">
+<h2 id="rdma-section-1">01 · 队列已经很长，还应该接收新请求吗？（4 分钟）</h2>
+<p>上一课我们知道：当处理能力已饱和，继续增加并发，等待会变长。今天从一个缓存
+Worker 的场景出发。</p>
+<p>假设 Worker 能稳定完成 2,000 次 4 MiB 读/s，突然收到 5,000
+次/s。为了看清机制，先假定每次读取成本相同、没有失败、容量在这个短窗口内不变。</p>
+<table>
+<thead>
+<tr class="header">
+<th>1 秒内</th>
+<th style="text-align: right;">无限制接入</th>
+<th style="text-align: right;">教学模型：限制接入</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>到达</td>
+<td style="text-align: right;">5,000</td>
+<td style="text-align: right;">5,000</td>
+</tr>
+<tr class="even">
+<td>准入</td>
+<td style="text-align: right;">5,000</td>
+<td style="text-align: right;">2,000</td>
+</tr>
+<tr class="odd">
+<td>完成</td>
+<td style="text-align: right;">2,000</td>
+<td style="text-align: right;">2,000</td>
+</tr>
+<tr class="even">
+<td>新增积压</td>
+<td style="text-align: right;">3,000</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr class="odd">
+<td>明确拒绝</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">3,000</td>
+</tr>
+</tbody>
+</table>
+<p>理想模型从空队列开始，忽略启动时序；右栏只是为了推导，不是说真实系统每秒恰好可以完成
+2,000 个。两列成功吞吐都最多约 7.8125
+GiB/s。左栏看似没有拒绝，但服务越慢，积压越大；排队开销、内存压力还可能进一步降低处理能力。</p>
+<p><strong>Admission Control（准入控制）</strong>
+是在请求消耗受限资源前，决定是否允许其进入某个处理阶段。它与限连接数不同：一个连接可以发很多请求；不同请求消耗的
+CPU、源存储 I/O、缓存和注册内存也不同。</p>
+<p><strong>停一下：</strong> 如果收到 5,000 个请求，却只完成 2,000
+个，不限制新请求，十秒后理想模型会增加多少积压？这些请求中是否每个都已经占用一块
+4 MiB 注册缓冲区？答案分别是约
+30,000、不能确定；队列边界和内存生命周期要分别判断。</p>
+</section>
+<section id="02--论文如何决定接收多少请求5-分钟" class="level2">
+<h2 id="rdma-section-2">02 · 论文如何决定接收多少请求？（5 分钟）</h2>
+<p>读 <a
+href="https://www.usenix.org/legacy/event/usits03/tech/full_papers/welsh/welsh.pdf#page=4">PDF
+§2.3、§3.2（Figure
+2、3、4）</a>。先理解一条路径，不必背控制器的所有参数。</p>
+<p>论文采用 SEDA（Staged Event-Driven
+Architecture，分阶段事件驱动架构）。服务被拆成多个阶段，例如网络接入、页面处理和不同类型业务处理。阶段之间通过事件队列传递工作，每个阶段可单独控制进入队列的事件。</p>
+<ol type="1">
+<li><strong>请求进入服务</strong>：给请求记录开始时间。准备进入某阶段时，先询问这个阶段的准入控制器。</li>
+<li><strong>令牌桶（Token
+Bucket）</strong>：控制器以可调速率产生令牌，请求需获得令牌才能进入。没有令牌时，入队失败，调用方决定明确拒绝、改路或其他符合业务语义的处理。</li>
+<li><strong>阶段执行</strong>：线程池从队列取事件执行。完成时记录离开阶段的时间，与进入服务时的时间相减（包含之前阶段的等待，但不包含外部
+WAN 时延）。</li>
+<li><strong>反馈调节</strong>：控制器从近期样本估计 P90（约 90%
+样本不超过的延迟），经过平滑后与目标比较。如果偏慢，按比例降低令牌速率；如果明显低于目标，逐步提高速率。</li>
+</ol>
+<p>这是 <strong>AIMD（Additive Increase / Multiplicative
+Decrease，加性增长、乘性下降）</strong> 思路。论文的默认控制器在处理 100
+个请求后或 1 秒定时触发，使用平滑的
+P90，超过目标时降低速率，低于目标的一定幅度才增长；参数是实验调优值，不是通用稳定性保证。</p>
+<p>关键是控制的是<strong>进入这一个阶段的速率</strong>，不是改变物理网卡的速度。如果数据库
+I/O
+是瓶颈，可以控制会进入该阶段的请求，而不是一刀切拒绝每种轻量请求。这也不是把请求的失败伪装成缓存
+miss 或成功。</p>
+</section>
+<section id="03--带读原图-figure-10低延迟的代价是什么6-分钟"
+class="level2">
+<h2 id="rdma-section-3">03 · 带读原图 Figure 10：低延迟的代价是什么？（6 分钟）</h2>
+<p>看 <a
+href="https://www.usenix.org/legacy/event/usits03/tech/full_papers/welsh/welsh.pdf#page=9">PDF
+第9页 §4.4</a>。这一实验使用 Java Arashi Web 邮件服务和 MySQL
+后端，而非存储 Worker。服务器是 1.2 GHz Pentium 4/Linux
+2.4.18，模拟客户端通过千兆以太网接入；工作负载根据 IMAP
+访问轨迹生成，用户请求间隔设为 20 ms，收到拒绝后等待 5
+秒再尝试登录（§4.1）。研究突发过载而非广域网、RDMA 或 NVMe 性能。</p>
+<figure class="paper-excerpt">
+<img src="figures/welsh-fig10.png" alt="Welsh 和 Culler Figure 10：随时间骤增用户负载，上图无过载控制及固定连接限制的 P90 响应时间显著变大，准入控制维持较低响应时间；下图准入控制拒绝率约70至80%" width="833" height="583" style="max-width:760px;width:100%;height:auto">
+<figcaption><span class="paper-excerpt-analysis">原文 Figure 10，USITS ’03。上半部分为 P90 响应时间（秒），下半部分为准入控制拒绝率（0–1），共同时间横轴每单位为 5 秒。负载从 3 名模拟用户跳至 1,000 名。请把两个面板一起读，不能只看最低的蓝线。</span> <a href="https://www.usenix.org/legacy/event/usits03/tech/full_papers/welsh/welsh.pdf#page=9">原图与 §4.4</a> · © 2003 USENIX Association；作者著作权，论文首页授权非商业教育或研究用途复制，保留版权声明。</figcaption>
+</figure>
+
+<p>读图分三步：</p>
+<ul>
+<li><strong>先找横轴约 20–47 的负载区间。</strong> 红线是无过载控制，P90
+明显上升，图中峰值接近 120
+秒；黑线是固定连接数上限，也出现明显长尾。不要把横轴的 20 当作 20
+秒，它表示 20 个 5 秒间隔。</li>
+<li><strong>看蓝色带圆点的准入控制延迟曲线。</strong> 作者设定 1 秒 P90
+目标，突发中已准入请求延迟很低。这不是一直严格不超过 1
+秒的证明，反馈存在反应时间。</li>
+<li><strong>最后看下半部分的蓝色虚线拒绝率。</strong> 论文指出突发期间约
+70%–80% 的请求被拒绝。上图低延迟的代价是拒绝大量新请求，不是凭空增加了
+CPU 或数据库容量。</li>
+</ul>
+<p>固定 128 个同时连接的对照中，论文还报告超过 561/1,000
+个客户端遇到连接超时。这是<strong>客户端</strong>计数，不是准入控制的请求拒绝率；它们不能直接相减。</p>
+<p>图支持的结论：在此突发负载和业务模型下，反馈准入能用明确拒绝保护被接纳工作。图不支持“所有请求的
+P90 都低于 1 秒”“系统吞吐提升了 5 倍”或“70%–80%
+的用户全部失败”。模拟用户数、请求数、字节数和成功完成数不是同一个分母。这个
+Web 实验也不证明任何 RDMA 硬件效果。</p>
+</section>
+<section id="04--存储研发应该怎样汇报过载数据4-分钟" class="level2">
+<h2 id="rdma-section-4">04 · 存储研发应该怎样汇报过载数据？（4 分钟）</h2>
+<p>对于某段压测时间内尝试的 100
+次读，一次请求只计一个终态。报告应同时给出：</p>
+<table>
+<thead>
+<tr class="header">
+<th>指标</th>
+<th>要回答的问题</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>尝试请求数与到达速率</td>
+<td>需求有多大？</td>
+</tr>
+<tr class="even">
+<td>准入、拒绝、超时、取消数</td>
+<td>哪些工作没有成功完成？</td>
+</tr>
+<tr class="odd">
+<td>成功请求数与有效 GiB/s</td>
+<td>实际交付了多少正确数据？</td>
+</tr>
+<tr class="even">
+<td>成功请求的延迟 P50/P90/P99</td>
+<td>成功的那些请求有多快？</td>
+</tr>
+<tr class="odd">
+<td>目标时间内正确完成的请求 / 全部尝试</td>
+<td>从调用者角度，目标达成了多少？</td>
+</tr>
+</tbody>
+</table>
+<p>记录测量边界：客户端首次发起至最终完成，包括重试时要区分逻辑读和传输尝试。不能把失败的快速返回计为成功的低延迟读，也不能只汇报成功样本的
+P99 而隐藏失败。比较两个方案时固定工作负载与定义。</p>
+</section>
+<section id="05--rdma-路径拒绝得足够早也要释放得足够晚4-分钟"
+class="level2">
+<h2 id="rdma-section-5">05 · RDMA 路径：拒绝得足够早，也要释放得足够晚（4 分钟）</h2>
+<p>以下是存储设计的映射，不是论文实现。一个 RPC-over-RDMA
+的缓存读可拆成三类边界：</p>
+<ol type="1">
+<li><strong>准入</strong>：在提交磁盘读和传输工作前检查 RPC
+额度、排队预算、请求类别；例如优先保护前台读，限制低价值预读。只有确实符合协议或业务语义时才拒绝或重试，不能返回未校验数据。</li>
+<li><strong>资源保留</strong>：请求准备真正读数据时才借用可用注册缓冲区，记录等待、借用字节和峰值。RPC
+credit（协议额度）不能替代内存池的字节上限；同样数目的请求可以使用不同大小的缓冲。</li>
+<li><strong>完成与回收</strong>：已经投递给网卡的 RDMA
+工作请求，取消上层等待者不代表 DMA
+停止。需要对应的传输完成或经过验证的取消/连接销毁保证，才能让缓冲区回池复用。</li>
+</ol>
+<p>因此一个实践取舍是：与其无限队列+超时后猛重试，不如先给新请求预算、对拥塞反馈做限速，在真正发出工作前缓解过载，让已经提交的操作有机会完成。可用数据、版本和业务确认仍要独立验证。若拒绝会引发重试，还要控制重试速率和退避，否则拒绝本身可能增加负载。</p>
+<p>无需在生产开启一个新的参数：在隔离压测中比较不同准入预算，固定数据版本、缓存状态、读取大小，以全部尝试为分母观察成功率、有效带宽和尾延迟。记录协议错误、缓冲区实际占用、传输完成和归还，不使用未验证的“取消即释放”。</p>
+</section>
+<section id="06--随堂练习无需网卡--2-分钟" class="level2">
+<h2 id="rdma-section-6">06 · 随堂练习（无需网卡 · 2 分钟）</h2>
+<p>100 次读请求中，75 次立即被明确拒绝；25 次准入并正确完成，20 次在 1
+秒内完成，5 次超过 1
+秒。求拒绝率、已准入请求中按时完成比例、全部尝试中按时正确完成比例。仅看到某个延迟指标很低，能否说明服务整体达到目标？</p>
+<details>
+<summary>展开参考答案</summary>
+
+<ul>
+<li>拒绝率 75/100 = 75%。</li>
+<li>已准入按时完成比例 20/25 = 80%。</li>
+<li>全部尝试按时正确完成比例 20/100 = 20%。这不是
+P90，而是以尝试为分母的目标达成率；即使新的低延迟样本使成功 P90
+改善，也不等于 90% 的原始需求按时成功。</li>
+<li>如果请求已经投递
+DMA，仅客户端等待超时不能证明允许回收注册缓冲区。若还在准入前排队、没有消耗传输资源，按协议明确拒绝则不需要回收未申请的缓冲区。</li>
+</ul>
+</details>
+
+</section>
+<section id="阅读资料与下一课" class="level2">
+<h2 id="rdma-section-7">阅读资料与下一课</h2>
+<ul>
+<li><a
+href="https://www.usenix.org/legacy/event/usits03/tech/full_papers/welsh/welsh.pdf">论文正式
+PDF</a>，<a
+href="https://www.usenix.org/legacy/publications/library/proceedings/usits03/tech/full_papers/welsh/welsh_html/index.html">USENIX
+HTML
+版本</a>：§2.3、§3.2、§4.1、§4.4。建议先读图10和对应段落，再读控制器；§3.3/3.4
+留到后续。</li>
+<li><a
+href="references/welsh-culler-usits2003.pdf">本期论文备份</a>：原样保存
+USENIX 会议
+PDF（含版权页），适用于许可所述非商业教育/研究用途。图10仅用于本课读图，无第三方图源标记。</li>
+<li><a
+href="https://www.rfc-editor.org/rfc/rfc8166.html#section-3.3">RFC 8166
+§3.3</a>：RPC-over-RDMA
+credit，区分协议额度和本期论文的应用准入控制。</li>
+</ul>
+<p>下一课：同一个整体 P90
+达标，为什么某个少数请求类型仍可能非常慢？读同文 §4.3 Figure
+9，学习按请求类别观察过载与隔离。</p>
+</section>
+</section>
+<nav class="rdma-pager" aria-label="跨期阅读"><a class="rdma-prev" href="../2026-12-31/index.html"><small>← 上一期 · 2026-12-31</small>第39课｜并发翻倍，为什么吞吐没有翻倍？</a><a href="../index.html"><small>全部内容</small>返回归档</a></nav></main></div></div></body></html>
