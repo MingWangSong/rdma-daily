@@ -1,0 +1,193 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第41课｜整体 P99 很好，为什么关键请求仍然很慢？</title><style>figure img{max-width:100%;height:auto}section[id]{scroll-margin-top:3rem}
+:root{color-scheme:dark;--bg:#0b1220;--p:#111d2d;--fg:#e7eff8;--muted:#adbed4;--line:#2d4058;--acc:#79dfcc;--link:#91cbff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:940px;margin:auto;padding:18px clamp(13px,3vw,28px) 30px}a{color:var(--link);text-underline-offset:.17em}a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px}h1,h2,h3{line-height:1.27;margin:0 0 .38em;overflow-wrap:anywhere}h1{font-size:clamp(25px,4vw,37px)}h2{font-size:22px}h3{font-size:16px}p,ol,ul{margin:.3em 0 .65em}ol,ul{padding-left:1.4em}li{margin:.2em 0}header{padding:4px 0 12px}section{border-top:1px solid var(--line);padding:13px 0 6px}h2{scroll-margin-top:4rem}.tag{font:700 12px/1.45 ui-monospace,monospace;color:var(--acc);letter-spacing:.06em}.meta,small,figcaption{color:var(--muted);font-size:14px}figure,details,.note{margin:.65em 0;padding:9px 12px;background:var(--p);border-left:2px solid var(--acc)}summary{cursor:pointer;font-weight:700;color:var(--link)}code{color:#a8e6d8;overflow-wrap:anywhere}.flows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.flows>div{min-width:0}.flows ol{margin:0}.stats{display:grid;grid-template-columns:minmax(6.3rem,auto) minmax(0,1fr);gap:7px 10px;align-items:center;margin-bottom:5px}.track{height:15px;background:#24354b;border-radius:2px}.bar{height:100%;border-radius:2px;background:var(--acc)}.tcp{background:#8ecbff}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}@media(max-width:600px){.flows{grid-template-columns:minmax(0,1fr)}.flows>div+div{border-top:1px solid var(--line);padding-top:7px}}@media(max-width:480px){body{font-size:15px}figure,details,.note{padding:7px 9px}th,td{padding:5px 3px}}
+table caption{text-align:left;color:var(--muted);margin:.3em 0}table{margin:.45em 0 .8em}</style><link rel="stylesheet" href="../assets/inline-paper-figures.css"><script defer src="../assets/inline-paper-figures.js"></script><!-- rdma-nav:v2 --><link rel="stylesheet" href="../assets/archive-nav.css?v=1"><script src="../assets/archive-nav.js?v=2" defer></script></head><body><a class="rdma-skip" href="#rdma-main">跳到正文</a><div class="rdma-shell"><aside class="rdma-rail" data-root="../" data-current="2027-01-02/">
+<details class="rdma-nav-menu" open><summary class="rdma-nav-toggle">目录与往期</summary><div class="rdma-nav-wrap">
+<a class="rdma-home" href="../index.html">RDMA DAILY / 归档</a>
+<nav class="rdma-local" aria-label="本篇目录"><p class="rdma-nav-title">本篇目录</p><ul><li><a href="#rdma-section-1">01 · 一个存储 Worker 看起来非常快（4 分钟）</a></li><li><a href="#rdma-section-2">02 · 为什么按阶段观察能够定位瓶颈？（4 分钟）</a></li><li><a href="#rdma-section-3">03 · 带读原表 Figure 9：少数请求没有达标（7 分钟）</a></li><li><a href="#rdma-section-4">04 · 放回 RDMA 存储路径：控制对象到底是什么？（5 分钟）</a></li><li><a href="#rdma-section-5">05 · 随堂练习（无需网卡 · 4 分钟）</a></li><li><a href="#rdma-section-6">阅读资料与下一课</a></li></ul></nav>
+<nav aria-label="历期与研究专题"><p class="rdma-nav-title">跨期导航</p><div class="rdma-shelf"></div>
+<ul><li><a href="../index.html#course">全部经典课 →</a></li><li><a href="../index.html#daily">全部早期日报 →</a></li><li><a href="../index.html#report">研究专题 →</a></li></ul></nav>
+</div></details></aside><div class="rdma-content"><main id="rdma-main"><section id="第41课整体-p99-很好为什么关键请求仍然很慢" class="level1">
+<h1>第41课｜整体 P99 很好，为什么关键请求仍然很慢？</h1>
+<p><strong>RDMA 与分布式存储经典论文导读 · 2027-01-02 · 约 24
+分钟</strong></p>
+<p>今天学会三件事：从请求分布理解百分位数如何隐藏少数请求；读懂一张分请求类型的过载实验表；为存储
+Worker 设计能发现关键路径拥塞的观测方式。</p>
+<p><strong>论文</strong>：Matt Welsh、David Culler（Intel Research,
+Berkeley；University of California, Berkeley），<em>Adaptive Overload
+Control for Busy Internet Servers</em>，USITS ’03（第4届 USENIX
+Symposium on Internet Technologies and Systems），2003 年 3 月 26–28
+日，美国 Seattle。<a
+href="https://www.usenix.org/legacy/event/usits03/tech/full_papers/welsh/welsh.pdf">正式论文
+PDF</a>。经典回顾，本课重点 §4.3 Figure 9，复习
+§3.2；不重复上一课的突发过载实验。</p>
+<section id="01--一个存储-worker-看起来非常快4-分钟" class="level2">
+<h2 id="rdma-section-1">01 · 一个存储 Worker 看起来非常快（4 分钟）</h2>
+<p>假设一个提供缓存读服务的 Worker 在一个统计窗口内正确完成了 1,000
+个请求。绝大部分是命中缓存的普通读取，少数是必须读元数据才能继续访问数据的请求。为了理解指标，先构造这样一组样本：</p>
+<table>
+<thead>
+<tr class="header">
+<th>请求类别</th>
+<th style="text-align: right;">成功样本数</th>
+<th style="text-align: right;">每次耗时</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>普通缓存读</td>
+<td style="text-align: right;">995</td>
+<td style="text-align: right;">2 ms</td>
+</tr>
+<tr class="even">
+<td>元数据查询</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">250 ms</td>
+</tr>
+</tbody>
+</table>
+<p>这里是教学用的假设数据，不是论文实验或任何产品的压测结果。将 1,000
+个耗时从小到大排列，采用最邻近秩（Nearest-rank）定义：P99 是排序后的第
+ceil(0.99 × 1,000) = 990 个值，即 <strong>2 ms</strong>。P90 也是 2
+ms。</p>
+<div class="note">
+<strong>停一下想想：</strong> 如果用户在打开文件时必须先等那次元数据查询，整个打开操作可能仍然很慢。为什么看整体 P99 却完全看不出来？因为慢请求只占 0.5%，落在 P99 未覆盖的末尾。不是指标算错，而是提问的对象错了。
+</div>
+
+<p>分别统计后，元数据查询的 P90、P99 都是 250 ms（只有 5
+个样本，不能据此稳定推断真实尾延迟）。不要把两个类别的 P99
+加权平均来代替整体 P99；合并样本分布后重新计算，才得到整体百分位数。</p>
+</section>
+<section id="02--为什么按阶段观察能够定位瓶颈4-分钟" class="level2">
+<h2 id="rdma-section-2">02 · 为什么按阶段观察能够定位瓶颈？（4 分钟）</h2>
+<p><a
+href="https://www.usenix.org/legacy/event/usits03/tech/full_papers/welsh/welsh.pdf#page=4">读
+§2.3 和 §3.2</a>。</p>
+<p>上一课的 SEDA
+将服务分成事件队列和处理阶段。每个阶段有自己的准入控制器（Admission
+Controller），它根据近期完成的请求及其响应时间调节新事件的接纳速率。</p>
+<p>以存储为例，先用这条逻辑路径思考，不要求实际系统必须这样拆线程：</p>
+<ol type="1">
+<li>客户端发起请求，网络线程收包、解码，记录操作开始时间。</li>
+<li>若请求需要路径/版本等元数据，交给相应的查找阶段；普通数据读则可能直接走已解析的缓存页路径。</li>
+<li>缓存命中读返回本地数据，缺页读可能需要访问远端存储，再将结果传给客户端。</li>
+<li>业务操作正确完成后，记录总延迟并标记成功；拒绝、超时或数据校验失败另计。</li>
+</ol>
+<p>各类别的资源成本不同。给整个服务一个共同的准入上限，容易让高成本请求挤占轻量请求的资源；分阶段反馈可以更有针对性地约束出现拥塞的路径。但这不是物理资源已经隔离的保证，阶段仍可能竞争同一个
+CPU、磁盘、数据库或网卡。</p>
+<p>论文 §3.2
+用进入整个服务到离开指定阶段的时间作反馈，不是单纯的该阶段执行时间。响应时间可以包含此前的排队。要进一步定位内部瓶颈，我们还可以分别记录入队、出队和执行结束的时间。</p>
+</section>
+<section id="03--带读原表-figure-9少数请求没有达标7-分钟"
+class="level2">
+<h2 id="rdma-section-3">03 · 带读原表 Figure 9：少数请求没有达标（7 分钟）</h2>
+<p>读 <a
+href="https://www.usenix.org/legacy/event/usits03/tech/full_papers/welsh/welsh.pdf#page=9">PDF
+第9页 §4.3</a>。§4.1 实验使用 Java Arashi Web 邮件服务、MySQL 后端、1.2
+GHz Pentium 4/Linux 2.4.18，模拟客户端通过千兆以太网接入，以 IMAP
+访问轨迹构造工作负载。§4.3 每个负载点运行约 15 分钟，预热约 20
+秒后收集响应时间分布，P90 目标为 10 秒。它是服务过载实验，不是 RDMA
+或磁盘带宽测试。</p>
+<figure class="paper-excerpt">
+<img src="figures/welsh-fig9.png" alt="Welsh 与 Culler Figure 9 原表：16 与 1024 个模拟用户，按七种请求类型比较关闭和开启过载控制的 P90 秒数，1024 用户搜索为 19.6 和 18.1 秒。" width="946" height="442" style="max-width:800px;width:100%;height:auto">
+<figcaption><span class="paper-excerpt-analysis">原文 Figure 9（表格局部）。列是 16 与 1,024 名用户，各分 No OLC（无过载控制）与 OLC（有过载控制），单元格为各类请求 P90（秒），粗体表示高于本实验 10 秒目标。</span> <a href="https://www.usenix.org/legacy/event/usits03/tech/full_papers/welsh/welsh.pdf#page=9">原表与 §4.3</a> · © 2003 USENIX Association；论文首页许可非商业教育或研究用途复制，并要求保留版权声明。</figcaption>
+</figure>
+
+<p>先按行读右边两列：在 1,024 名用户的负载下，同一种业务开关过载控制后的
+P90 有什么差别？</p>
+<ul>
+<li><strong>list folders（列出文件夹）</strong>：365 → 5.75
+秒。从远超目标到目标内，说明控制器能大幅改善该类延迟。</li>
+<li><strong>list msgs（列出邮件）</strong>：116 → 9.28 秒。同样降到 10
+秒目标内，但已经更接近目标。</li>
+<li><strong>search（搜索）</strong>：19.6 → 18.1
+秒。开启控制后仍然未达标；而在 16 用户负载下，开启控制是 9.92 秒，对照为
+8.17 秒。过载控制不等于每一类、每个负载点都更快。</li>
+</ul>
+<p>为什么搜索不同？作者指出，搜索不到总请求负载的
+1%，该搜索阶段控制器对新到达请求的变化反应不够快。一个总体指标可以主要由大量普通请求决定；分类型控制也依赖每一类可观察到的样本。低频类型的回路可能需要更谨慎的统计窗口和独立资源预算。</p>
+<p>这里不要把图9中的 OLC
+直接等同于每类请求的成功率。图9只提供分类型的延迟百分位数，<strong>没有每类拒绝率或实际成功数</strong>；图8的整体拒绝率也不能拆成各类。不能从
+365→5.75 秒推断该类吞吐提升了 63 倍。上一课图10使用 1
+秒目标，本课图9使用 10 秒，两个实验不能直接对比目标。</p>
+</section>
+<section id="04--放回-rdma-存储路径控制对象到底是什么5-分钟"
+class="level2">
+<h2 id="rdma-section-4">04 · 放回 RDMA 存储路径：控制对象到底是什么？（5 分钟）</h2>
+<p>以下是设计映射，不是 Arashi
+论文的实现。假设缓存服务具有三个成本不同的流量来源：</p>
+<table>
+<thead>
+<tr class="header">
+<th>观察对象</th>
+<th>建议同时测什么</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>缓存命中读（前台）</td>
+<td>成功量、请求延迟、返回字节、NIC 传输完成</td>
+</tr>
+<tr class="even">
+<td>元数据操作（前台）</td>
+<td>独立延迟分布、排队与执行、超时和失败数</td>
+</tr>
+<tr class="odd">
+<td>缺页回源或后台填充</td>
+<td>有效回源量、排队、源存储 I/O、在途字节和池占用</td>
+</tr>
+</tbody>
+</table>
+<p><strong>取舍：</strong>
+先确保低频却关键的前台元数据请求得到真实可用的处理机会，再根据回源瓶颈约束低优先级预取。可以给不同阶段设置预算、给必须保证进展的业务预留有限资源；这会牺牲一部分纯吞吐或增加配置复杂度。不能因为某类请求样本少就无限制接入，也不能因统计不稳定而默默把它丢掉。</p>
+<p>三个边界要分开：业务类别的准入，RPC-over-RDMA
+credit（协议允许的在途请求额度），已注册数据缓冲区（实际字节预算）。即使一个类别的延迟目标达标，也不能推导其不会占满缓冲池。若把已经投递给网卡的请求归为超时，必须等待安全的传输完成或生命周期确认后，才能归还对应的内存。</p>
+<p>做一个隔离实验，固定数据版本、并发和缓存初始状态，让批量回源/预取负载逐级增加，同时保持低频元数据请求。比较共享预算与分路径预算两种设计。按类别记录<strong>尝试、成功、拒绝、超时、原始延迟分布和有效字节</strong>，另记录队列长度、在途请求与注册内存占用。这样才能验证是在保护关键请求，还是把慢请求排除在统计外。</p>
+</section>
+<section id="05--随堂练习无需网卡--4-分钟" class="level2">
+<h2 id="rdma-section-5">05 · 随堂练习（无需网卡 · 4 分钟）</h2>
+<p>用第1节的 1,000 个成功样本：995 个 2 ms 缓存读，5 个 250 ms
+元数据查询。系统宣称 P99 ≤ 10 ms。</p>
+<ol type="1">
+<li>对全部成功样本与只对元数据成功样本分别计算
+P99，声明在哪个分母成立？</li>
+<li>假如另有 5
+个元数据请求因过载被拒绝，成功样本分布不变。元数据请求的成功率是多少？所有尝试中按
+10 ms 正确完成的比例是多少？</li>
+<li>只看全局 P99 能发现问题吗？只有 5
+个成功的元数据样本时，应该如何描述其 P99？</li>
+</ol>
+<details>
+<summary>展开参考答案</summary>
+
+<ul>
+<li>整体成功样本 P99 = 2 ms；元数据成功样本 P99 = 250 ms。前者满足 10
+ms，后者不满足。</li>
+<li>元数据尝试 10 次、成功 5 次，成功率为 50%。全部尝试 1,005 次，995
+次在 10 ms 内正确完成，比例约 99.0%。元数据类别在 10 ms 内正确完成是
+0/10。被拒绝的请求不能计为成功。</li>
+<li>整体 P99 不会暴露少数类别的严重问题。5 个样本的 P99
+只是本次样本的最大值（按上述秩定义），不足以稳定估计真实尾部；明确报告样本数、原始分布、失败/拒绝，扩大同类别观测窗口。有独立的业务类别目标时，应单独判断而不是只看总体。</li>
+</ul>
+</details>
+
+</section>
+<section id="阅读资料与下一课" class="level2">
+<h2 id="rdma-section-6">阅读资料与下一课</h2>
+<ul>
+<li><a
+href="https://www.usenix.org/legacy/event/usits03/tech/full_papers/welsh/welsh.pdf">正式论文</a>，<a
+href="https://www.usenix.org/legacy/publications/library/proceedings/usits03/tech/full_papers/welsh/welsh_html/index.html">USENIX
+HTML 版本</a>：本课 §4.3 Figure 9，复习 §2.3、§3.1–3.2 与 §4.1。§3.3
+的用户类别差异化与本课按请求类型/处理阶段的观察不是同一个概念。</li>
+<li><a
+href="../2027-01-01/references/welsh-culler-usits2003.pdf">论文原样备份（第40课归档）</a>，包含版权声明。图9仅使用本课讨论需要的表格面板，无第三方图源标记。</li>
+<li><a href="../2027-01-01/">上一课：过载准入控制</a> · <a
+href="https://www.rfc-editor.org/rfc/rfc8166.html#section-3.3">RFC 8166
+§3.3：RPC-over-RDMA credits</a>。</li>
+</ul>
+<p>下一课：同样的延迟目标，服务整体只用一个准入控制器，和按阶段控制有什么不同？读同文
+§4.4 末尾 Figure
+11，比较各类延迟与拒绝，继续学习有针对性的过载隔离。</p>
+</section>
+</section>
+<nav class="rdma-pager" aria-label="跨期阅读"><a class="rdma-prev" href="../2027-01-01/index.html"><small>← 上一期 · 2027-01-01</small>第40课｜为什么拒绝一部分请求，反而能保护存储服务？</a><a href="../index.html"><small>全部内容</small>返回归档</a></nav></main></div></div></body></html>
